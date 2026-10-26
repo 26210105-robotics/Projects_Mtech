@@ -1,0 +1,2 @@
+source franka_ros2_ws/install/setup.bash
+ros2 launch franka_iitgn_bringup example_iitgn.launch.py   robot_config_file:=$HOME/Debojit_WS/franka_ros2_ws/src/franka_ws/franka_iitgn_bringup/config/franka_iitgn.config.yaml   controller_name:=move_to_start_controller
