@@ -1,0 +1,17 @@
+t_unix,t_s,event,detail
+1794729880.153863,0.003469,zero_kept,arm in contact at start - kept the earlier zero
+1794729880.153951,0.003557,recording_started,shear_20261115_133440.csv
+1794729880.153991,0.003596,settings,"ESP32 /dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0 @ 460800, F/T on, contact > 1.00 N, topics 200 Hz"
+1794729880.154064,0.003670,checks,"ESP32 881 Hz, MLX1 ok, MLX2 ok, F/T 200 Hz, noise 0.658 N"
+1794729883.569289,3.418895,marker,M1
+1794729885.651250,5.500856,contact_end,"press 1: 7.50 s, peak |F| 1.67 N, |Fz| 1.66 N, |Fxy| 0.37 N"
+1794729896.601194,16.450801,marker,M2
+1794729910.726211,30.575817,marker,M3
+1794729924.572795,44.422401,marker,M4
+1794729934.559324,54.408930,contact_start,press 2
+1794729935.673208,55.522814,contact_end,"press 2: 0.86 s, peak |F| 1.52 N, |Fz| 1.51 N, |Fxy| 0.27 N"
+1794729939.345980,59.195586,marker,M5
+1794729952.699694,72.549300,marker,M6
+1794729964.510033,84.359639,marker,M7
+1794729977.216028,97.065634,marker,M8
+1794730002.386729,122.236336,recording_stopped,"108,179 rows (q)"

@@ -1,0 +1,30 @@
+t_unix,t_s,event,detail
+1794730327.584226,0.002680,zero,"(start)  F/T F=(+0.12, +10.43, -21.79) N  T=(+0.172, +0.692, +0.056) Nm  MLX1=(2998, -443, 11874)  MLX2=(-690, -1333, 827)  Futek=-0.19 N"
+1794730327.584374,0.002828,recording_started,shear_20261115_134207.csv
+1794730327.585223,0.003678,settings,"ESP32 /dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0 @ 460800, F/T on, contact > 1.00 N, topics 200 Hz"
+1794730327.585557,0.004012,checks,"ESP32 881 Hz, MLX1 ok, MLX2 ok, F/T 200 Hz, noise 0.649 N"
+1794730357.458614,29.877068,contact_start,press 1
+1794730368.414025,40.832479,marker,M1
+1794730377.804554,50.223008,contact_end,"press 1: 20.09 s, peak |F| 5.34 N, |Fz| 5.33 N, |Fxy| 1.37 N"
+1794730380.728570,53.147024,contact_start,press 2
+1794730385.058191,57.476645,marker,M2
+1794730391.498661,63.917115,contact_end,"press 2: 10.52 s, peak |F| 3.93 N, |Fz| 3.93 N, |Fxy| 1.13 N"
+1794730394.928605,67.347059,contact_start,press 3
+1794730402.618876,75.037330,marker,M3
+1794730408.362553,80.781007,contact_end,"press 3: 13.18 s, peak |F| 4.13 N, |Fz| 4.13 N, |Fxy| 1.21 N"
+1794730410.742661,83.161115,contact_start,press 4
+1794730415.794699,88.213154,marker,M4
+1794730429.553459,101.971913,marker,M5
+1794730438.530806,110.949260,contact_end,"press 4: 27.54 s, peak |F| 4.69 N, |Fz| 4.59 N, |Fxy| 1.53 N"
+1794730439.166767,111.585221,contact_start,press 5
+1794730447.174700,119.593155,marker,M6
+1794730453.626542,126.044996,contact_end,"press 5: 14.21 s, peak |F| 4.49 N, |Fz| 4.48 N, |Fxy| 1.58 N"
+1794730457.090581,129.509035,contact_start,press 6
+1794730463.341094,135.759549,marker,M7
+1794730468.320598,140.739052,contact_end,"press 6: 10.98 s, peak |F| 3.62 N, |Fz| 3.61 N, |Fxy| 1.28 N"
+1794730470.700618,143.119072,contact_start,press 7
+1794730472.140711,144.559166,contact_end,"press 7: 1.19 s, peak |F| 1.36 N, |Fz| 1.23 N, |Fxy| 0.75 N"
+1794730472.520583,144.939038,contact_start,press 8
+1794730475.449762,147.868216,marker,M8
+1794730481.480674,153.899128,contact_end,"press 8: 8.70 s, peak |F| 5.25 N, |Fz| 5.23 N, |Fxy| 1.64 N"
+1794730500.448908,172.867362,recording_stopped,"152,204 rows (q)"

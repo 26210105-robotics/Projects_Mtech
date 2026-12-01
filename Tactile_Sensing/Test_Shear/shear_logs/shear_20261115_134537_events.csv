@@ -1,0 +1,16 @@
+t_unix,t_s,event,detail
+1794730537.166801,0.003420,zero,"(start)  F/T F=(-0.00, +10.54, -26.74) N  T=(+0.173, +0.707, +0.054) Nm  MLX1=(928, 421, 12265)  MLX2=(-2405, -6338, 6741)  Futek=-0.19 N"
+1794730537.166916,0.003535,recording_started,shear_20261115_134537.csv
+1794730537.166956,0.003575,settings,"ESP32 /dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0 @ 460800, F/T on, contact > 1.00 N, topics 200 Hz"
+1794730537.167022,0.003641,checks,"ESP32 880 Hz, MLX1 ok, MLX2 ok, F/T 200 Hz, noise 0.637 N"
+1794730541.001011,3.837630,marker,M1
+1794730543.121873,5.958492,contact_start,press 1
+1794730570.449071,33.285690,marker,M2
+1794730587.531761,50.368381,marker,M3
+1794730603.075902,65.912521,long_contact,press 1 in contact for 60 s - if the arm is in free air the F/T has drifted: press z
+1794730604.460352,67.296972,marker,M4
+1794730628.089283,90.925902,marker,M5
+1794730643.458429,106.295048,marker,M6
+1794730657.328726,120.165345,marker,M7
+1794730669.531407,132.368026,marker,M8
+1794730796.748370,259.584989,recording_stopped,"228,925 rows (q)"
