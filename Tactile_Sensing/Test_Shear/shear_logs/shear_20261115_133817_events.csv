@@ -1,0 +1,29 @@
+t_unix,t_s,event,detail
+1794730097.777415,0.002001,zero_kept,arm in contact at start - kept the earlier zero
+1794730097.777520,0.002106,recording_started,shear_20261115_133817.csv
+1794730097.777549,0.002135,settings,"ESP32 /dev/serial/by-id/usb-Silicon_Labs_CP2102_USB_to_UART_Bridge_Controller_0001-if00-port0 @ 460800, F/T on, contact > 1.00 N, topics 200 Hz"
+1794730097.777584,0.002170,checks,"ESP32 883 Hz, MLX1 ok, MLX2 ok, F/T 200 Hz, noise 0.628 N"
+1794730103.204862,5.429448,marker,M1
+1794730109.233761,11.458347,contact_end,"press 1: 13.38 s, peak |F| 5.65 N, |Fz| 5.64 N, |Fxy| 1.58 N"
+1794730113.047808,15.272394,contact_start,press 2
+1794730116.485448,18.710034,marker,M2
+1794730121.768027,23.992613,contact_end,"press 2: 8.48 s, peak |F| 3.53 N, |Fz| 3.53 N, |Fxy| 1.53 N"
+1794730126.017805,28.242391,contact_start,press 3
+1794730131.524312,33.748899,marker,M3
+1794730136.277797,38.502383,contact_end,"press 3: 10.01 s, peak |F| 3.91 N, |Fz| 3.91 N, |Fxy| 1.53 N"
+1794730139.001805,41.226392,contact_start,press 4
+1794730144.249130,46.473716,marker,M4
+1794730157.366037,59.590623,marker,M5
+1794730162.995768,65.220354,contact_end,"press 4: 23.74 s, peak |F| 4.93 N, |Fz| 4.93 N, |Fxy| 1.80 N"
+1794730165.136007,67.360593,contact_start,press 5
+1794730166.351757,68.576343,contact_end,"press 5: 0.97 s, peak |F| 1.39 N, |Fz| 1.28 N, |Fxy| 0.71 N"
+1794730166.915766,69.140352,contact_start,press 6
+1794730174.172454,76.397040,marker,M6
+1794730183.215780,85.440366,contact_end,"press 6: 16.05 s, peak |F| 4.94 N, |Fz| 4.94 N, |Fxy| 1.56 N"
+1794730184.389800,86.614386,contact_start,press 7
+1794730187.780227,90.004813,marker,M7
+1794730196.179869,98.404455,contact_end,"press 7: 11.54 s, peak |F| 3.58 N, |Fz| 3.58 N, |Fxy| 1.42 N"
+1794730196.705940,98.930527,contact_start,press 8
+1794730200.145606,102.370192,marker,M8
+1794730206.009806,108.234392,contact_end,"press 8: 9.05 s, peak |F| 4.96 N, |Fz| 4.95 N, |Fxy| 1.49 N"
+1794730215.095811,117.320397,recording_stopped,"103,303 rows (q)"

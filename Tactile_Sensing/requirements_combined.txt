@@ -1,0 +1,23 @@
+# ============================================
+# Combined requirements for both pipelines:
+#   - Testing_For_Normal_Force
+#   - Testing_For_Shear_Force
+# ============================================
+
+# --- shared: data collection (both pipelines) ---
+pyserial>=3.5
+
+# --- shared: data handling / training (both pipelines) ---
+pandas>=2.0
+numpy>=1.24
+
+# --- Testing_For_Normal_Force only: model training ---
+scikit-learn>=1.3
+joblib>=1.3
+
+# --- Testing_For_Shear_Force only: preprocessing + deep learning ---
+h5py>=3.9
+torch>=2.1
+
+# --- shared: live display (both pipelines) ---
+matplotlib>=3.8

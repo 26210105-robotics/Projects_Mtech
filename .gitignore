@@ -1,2 +1,6 @@
 __pycache__/
 *.pyc
+*.joblib
+Tactile_Sensing/FT_sensor_Testing/build/
+Tactile_Sensing/FT_sensor_Testing/install/
+Tactile_Sensing/FT_sensor_Testing/log/
