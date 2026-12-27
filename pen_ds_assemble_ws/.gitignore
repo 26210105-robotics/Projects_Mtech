@@ -1,0 +1,13 @@
+# colcon
+build/
+install/
+log/
+# run-time output (detections, state between steps)
+data/
+# python
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+sim/results/
+third_party/

@@ -1,0 +1,500 @@
+# Pen cap assembly with the overhead camera.
+#   Franka picks the pen body (housing + refill, already assembled) and holds it horizontally, nib toward HEAL.
+#   HEAL (Dynamixel gripper) picks the cap and pushes its open end onto the nib end.
+# Units: metres / degrees unless noted. "MEASURE" = placeholder, check on the robot before trusting it.
+
+frames:
+  world: base_link                 # HEAL base = world in Bimanual_bringup
+  franka_base: fr3_link0           # = `base` in the bringup TF tree
+
+# Overhead RealSense D455F, tuned by eye in RViz on 2026-12-14 (~/Saikrishna/overhead_camera_tf).
+# Pose of the driver's `camera_link` in each robot base. Each robot uses ITS OWN calibration:
+# Franka goals = T_franka_cam @ inv(T_heal_cam) @ (world goal), never the bringup's world->base TF.
+camera:
+  color_topic: /camera/camera/color/image_raw
+  depth_topic: /camera/camera/aligned_depth_to_color/image_raw
+  info_topic: /camera/camera/color/camera_info
+  link_frame: camera_link
+  optical_frame: camera_color_optical_frame   # camera_link -> this is read from the driver's own TF
+  depth_frames: 8                  # aligned depth frames median-averaged per detection
+  # 2026-12-23: refitted to the robot models with the camera depth, two arm poses (pick + home); was tuned by eye.
+  T_heal_camlink:
+    - [ 0.030707, -0.997014, -0.070846, -0.493009]
+    - [-0.160601, -0.074880,  0.984175,  0.410025]
+    - [-0.986542, -0.018843, -0.162421,  1.238307]
+    - [ 0.000000,  0.000000,  0.000000,  1.000000]
+  T_franka_camlink:
+    - [-0.184801,  0.013849,  0.982678,  0.455164]
+    - [-0.007447,  0.999852, -0.015491, -0.362153]
+    - [-0.982748, -0.010180, -0.184670,  1.227297]
+    - [ 0.000000,  0.000000,  0.000000,  1.000000]
+
+vision:
+  vision_assembly_path: ~/Saikrishna/Vision_assembly    # imported read-only
+  data_dir: ~/Saikrishna/pen_ds_assemble_ws/data       # overlays, detections, state between steps
+  # Overrides of Vision_assembly/config/settings.yaml (in memory only; its files are never changed).
+  # The camera is ~1.2 m above the table (Vision_assembly was tuned for 0.35-0.55 m): ~1.9 mm per pixel at
+  # 1280x720, so a cap is only ~22 x 6 px. Expect to tune these on real frames (pen_detect --save).
+  va_overrides:
+    table.max_range_m: 1.6
+    # D455 depth noise at ~1.1 m is ~+-25 mm (p5-p95): wider plane threshold / band than at 0.4 m, else only
+    # one sheet counts as table and parts on the other are never segmented (2026-12-14). Safe because with
+    # paper_only the depth exists only on the sheets.
+    table.ransac_thresh_m: 0.012
+    table.inlier_band_m: 0.035
+    segmentation.min_area_px: 40
+    segmentation.open_px: 1
+    segmentation.close_px: 2
+    segmentation.hole_max_width_px: 2
+    segmentation.bg_kernel_px: 41
+    table.border_erode_px: 4
+    # grasp point along each part (mm from its centre, + toward the assembly end = housing nose / cap open end).
+    # Franka holds the pen body toward its TAIL so the nib sticks out well past the fingers.
+    # 2026-12-14: housing -35 -> -55 and cap 0 -> -10 (toward the cap's closed top) so the two grippers keep
+    # clear of each other at the hand-over. -55 leaves the 20 mm Franka pads ~3 mm inside the tail end.
+    # 2026-12-15: housing -55 -> -50 (user): at -55 the pads' edge sat ~3 mm from the tail end and a grasp
+    # closed to 1 mm (pen not between the pads). -50 leaves ~8 mm; the nib sticks out ~116 mm.
+    # housing -50 -> -45 (2026-12-15, user): Franka holds the pen 5 mm toward the nose; nib sticks out ~111 mm.
+    # housing -45 -> -40 (2026-12-15 23:05, user): another 5 mm toward the nose.
+    gripper.grasp_offset_mm: {refill: 0, housing: -40, cap: -10}
+    gripper.max_opening_mm: 80
+    gripper.finger_width_mm: 20
+    gripper.finger_thickness_mm: 10
+  # Detect ONLY on white sheets of paper (everything else in the image is ignored). Overrides the ROI box.
+  paper_only:
+    enabled: true
+    v_min: 200                     # sheet brightness (HSV V, 0-255)
+    s_max: 40                      # sheet saturation
+    min_area_px: 3000              # smaller bright patches are not sheets
+    min_rect_fill: 0.85            # convex hull area / min-area-rectangle area (sheets ~0.97; 2026-12-24: 0.9 -> 0.85, the pen
+                                   # tray touching Franka's hand in the image was rejected and no pen was found)
+    erode_px: 6                    # stay this far inside the sheet edges
+    split_max_px: 30               # a non-rectangular blob (tray + touching white robot link) is eroded up to this
+                                   # far to split the tray off (2026-12-16: Franka's link hid the pen tray)
+  # Parts lie in trays (2026-12-15): a grasp is refused if anything under the open fingers' pads (both fingers,
+  # fully open, plus margin) reads higher than max_above_surface_m over the sheet plane - i.e. a tray wall / rim.
+  finger_clearance:
+    enabled: true
+    open_width_m: {housing: 0.08, cap: 0.09}   # Franka 80 mm, HEAL Dynamixel 90 mm
+    pad_width_m: 0.02
+    pad_thickness_m: 0.01
+    margin_m: 0.005
+    max_above_surface_m: 0.015
+  # Cap open end = FLAT end, closed top = dome: decided from the grey levels when Vision_assembly cannot
+  # (end_cue.py; measured flat 1.3 px vs dome 2.5 px rise). Needs the two ends to differ this clearly.
+  # 2026-12-16 (user): every cap lies with its OPEN end toward Franka (world -x; Franka base at x ~ -0.79). That end
+  # is taken as the open end for caps within ~70 deg of this direction (cos >= cap_open_end_min_cos); the vote and
+  # the flat/dome cue below are used only for a cap lying across it. null = no rule.
+  cap_open_end_toward_world: [-1.0, 0.0, 0.0]
+  cap_open_end_min_cos: 0.34
+  cap_end_cue:
+    enabled: true
+    # also check caps whose ends the vote already 'knows'; a cap where the two disagree is skipped
+    # (2026-12-15: a 0.6 vote picked the wrong open end on cap #4)
+    check_known: true
+    min_ratio: 1.3
+    min_diff_px: 0.4
+  # Only parts inside this box of the world (HEAL base) frame are used (keeps the robots' own dark links out).
+  roi_world_xy: {x: [-0.75, -0.10], y: [-0.45, 0.45]}       # MEASURE: the free table area both arms reach
+  # Which side of the table each kind of part can be on (world x). 2026-12-24: Franka's black jaws at the pen tray were
+  # detected as three caps. Pen tray x < -0.70, cap tray x > -0.40.
+  part_area_world:
+    housing: {x: [-1.20, -0.65]}
+    cap: {x: [-0.45, 0.10]}
+  require_direction: [housing, cap]
+  # Of the usable parts, pick the one nearest to the arm that picks it (2026-12-15: the far half of the cap tray,
+  # world y > ~0.5, is out of HEAL's reach).
+  prefer_near_base:
+    enabled: true
+    min_confidence: 0.5  # the nib end / cap open end must be known before a pick
+
+# The sheet the parts lie on, measured by the camera (world z = z0 + dz_dx*x + dz_dy*y). 2026-12-15: board raised
+# from ~12.5 to ~30 cm, pens and caps on sheets inside white trays (6.5 cm deep). Fitted to both tray sheets
+# (resid 2.2 mm). The camera sees every surface rise ~3 cm per m toward +y (old setup too): grasp heights
+# follow this plane. Note Vision_assembly's table_height_m is this plane at the ORIGIN (0.296), not under the parts.
+surface_world:
+  z0: 0.303
+  dz_dx: -0.0068
+  dz_dy: 0.0268
+
+heal:
+  base_link: base_link
+  ee_link: end-effector
+  joint_names: [joint1, joint2, joint3, joint4, joint5, joint6]
+  joint_states_topic: /joint_states
+  robot_description_topic: /robot_description
+  velocity_command_topic: /velocity_controller/commands
+  home_joints: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  rc_ds_path: ~/Debojit_WS/RC-DS     # DLSVelocityCommander (read-only import)
+  # Fingertip geometry, from ~/heal_eye_in_hand_ws/src/heal_eye_in_hand/config/eye_in_hand.yaml (2026-12-11).
+  tcp_offset_m: 0.2232               # fingertip ends below the end-effector origin along -z_ee (upper bound)
+  tcp_xy_correction_ee_m: [0.0, 0.0]
+  finger_axis_in_ee_deg: 77.75
+  gripper:                           # Dynamixel, binary: 1.0 = open (90 mm), 0.0 = closed
+    service: /gripper_controller/command
+    open_position: 1.0
+    close_position: 0.0
+    force: 100.0
+    settle_s: 1.0
+    open_width_m: 0.09               # between the original finger pads
+  # CAP ATTACHMENT (2026-12-23, "prk_lft/rgt_stp.STEP"): sleeves over the original fingers, 30 mm wide, with a 23 mm deep
+  # and 10.5 mm high pocket at the tip. The cap's DOME sits against the closed wall, its open end sticks out of the open
+  # side. The jaw ends are flush with the finger ends (user), so the tip length and grasp height are unchanged.
+  attachment:
+    enabled: true
+    # Direction of the open side in the end-effector frame: toward Franka at home, as the taught hand-over needs.
+    open_side_in_ee: [-0.977, 0.212, 0.0]
+    wall_from_tcp_m: 0.008           # CAD: wall behind the middle of the sleeve
+    tail_gap_m: 0.002                # aim: dome this far in front of the wall
+    jaw_width_m: 0.030
+    jaw_thickness_m: 0.0230          # CAD: inner face to the back of the sleeve
+    gap_reduction_m: 0.0245          # CAD: the jaw faces sit ~12.25 mm inside each original pad
+    neighbour_margin_m: 0.003
+    # 2026-12-24 (user): caps may lie close together. The fingers swing on an arc and are ~13 mm higher when open, so the
+    # open jaws pass over neighbouring caps. Only a cap where the closed jaws stand (~31 mm beside the axis) blocks.
+    open_jaws_pass_over: true
+  grasp:
+    # FIXED grasp height for HEAL's end-effector (world z), used on every pick; yaw still follows the cap.
+    # 0.3505 = the 2026-12-14 grasp (0.3405) raised 1 cm so the closing fingertips clear the sheet.
+    # hover/pregrasp/lift keep their spacing above it. null = from the sheet plane + tip_clearance_m.
+    grasp_ee_z_world_m: null         # was 0.3525 (2026-12-14) on the 12.5 cm board
+    # end-effector height above the sheet plane (surface_world) at the cap. 0.2181 = 0.3525 minus the old
+    # sheet under that cap (0.1344, same kind of fit): the 2026-12-14 grasp carried over to the raised trays.
+    # 2026-12-15 (first raised-tray run, user): 3 mm higher, 0.2181 -> 0.2211.
+    # 2026-12-16 (user): 2 mm lower, 0.2211 -> 0.2191; then 1 mm more, -> 0.2181.
+    # 2026-12-23 (user): STANDARD PICK HEIGHT for the cap attachment, taken from the pose the user put HEAL in:
+    # end-effector world [-0.2352, 0.3636, 0.5294], rpy [-2.5, -3.5, 1.3], q [0.5786, 0.2385, 0.1958, 0.0178, -0.0538,
+    # 0.5574]. x, y and yaw still come from the camera, the hand is held vertical. Was 0.2181.
+    # 0.2224 -> 0.2151 with the refitted calibration: same physical height.
+    grasp_ee_above_surface_m: 0.2151
+    # 2026-12-24 (user): caps in the half of the tray away from HEAL were not held properly, the near half is good: caps
+    # beyond this world y are picked this much deeper. The tray floor spans y 0.229..0.584 (re-measure if it is moved).
+    far_half_from_y_m: 0.405
+    far_half_deeper_m: 0.002
+    tip_clearance_m: 0.009           # fingertip ends vs the surface under the cap at the grasp. Raised 1 cm
+                                     # (was -0.001) 2026-12-14: the Dynamixel fingertips drop as they close and rubbed the sheet
+    hover_m: 0.10
+    pregrasp_m: 0.04
+    lift_m: 0.10                     # fingertips ~3 cm over the tray rim (rim ~7 cm above the sheet)
+    # hover and lift also step this far toward the HEAL base (2026-12-15): straight up 10 cm is past HEAL's
+    # reach for many caps in the raised tray. pregrasp -> grasp stays vertical.
+    hover_toward_base_m: 0.05
+    lift_toward_base_m: 0.05
+    max_tilt_deg: 15.0
+    max_table_mismatch_m: 0.015
+  speed:
+    lin: 0.04
+    ang: 0.12
+    final_lin: 0.01                  # pregrasp -> grasp, and the cap push
+    # moves after the grasp (lift, carry, line-up, retreat) - faster since 2026-12-14; the push stays at push_speed
+    carry_lin: 0.07
+    carry_final_lin: 0.02
+    carry_ang: 0.20
+    damping: 0.1
+    timeout_s: 60.0
+  # Moves from / to home go through this fingertip height (world z): straight up first, across, then down.
+  # 2026-12-15: at HEAL's home pose the fingertips hang about level with the cap-tray rim (~0.385) right beside
+  # the tray; a straight line home <-> hover could sweep the gripper through the tray wall. 0.45 = rim + ~6.5 cm.
+  # null = straight moves.
+  transit_tip_z_world_m: 0.45
+  max_reach_m: 0.84                  # refuse goals farther than this from the HEAL base. 0.80 -> 0.84 (2026-12-15):
+                                     # the raised push is 0.806 m and solves in heal.urdf (KDL) with 0.22 rad margin
+  joint_limit_margin_rad: 0.1
+  # capping moves only (approach, pre, push, retreat): the taught pre + 22 mm push needs joint 3 at +0.926 rad
+  # (limit +-1.0), 0.074 rad inside it (2026-12-15).
+  cap_joint_limit_margin_rad: 0.03       # 0.05 -> 0.03 (23:40): 30 mm push from the 23:40 pre = +0.963
+
+franka:
+  ns: /NS_1
+  base_link: fr3_link0
+  tcp_link: fr3_hand_tcp             # z out of the fingers, fingers close along y
+  joint_names: [fr3_joint1, fr3_joint2, fr3_joint3, fr3_joint4, fr3_joint5, fr3_joint6, fr3_joint7]
+  joint_states_topic: /NS_1/franka/joint_states
+  robot_description_topic: /NS_1/robot_description
+  velocity_command_topic: /NS_1/joint_velocity_controller/commands
+  # 2026-12-23 (user): new home for the long attachment, read live (tcp z 0.578, ~9 cm above the old ready pose).
+  home_joints: [0.0156, -0.7542, -0.0013, -2.0988, 0.0069, 1.3533, 0.7963]
+  gripper:                           # franka_msgs actions
+    move_action: /NS_1/franka_gripper/move
+    grasp_action: /NS_1/franka_gripper/grasp
+    # 0.08 -> 0.04 (2026-12-23, long attachment): fully open, the jaws reach over the neighbouring pens. The
+    # gripper goes to this opening BEFORE it leaves for the pen, and closes fully only at the pen.
+    # 0.04 -> 0.024 (user: must fit beside the tray wall without moving the pen): outer faces 23 mm from the pen axis,
+    # ~8 mm free each side of the pen; parallel pens then need ~30 mm centre to centre.
+    open_width_m: 0.024
+    # 2026-12-15 (user): no width check. The grasp closes fully (target width 0) and stops on the pen housing,
+    # clamping it with grasp_force_n - that clamp force holds the pen during the cap push. The epsilons are wide
+    # open so the gripper does not report failure wherever it stops (was 8.4 mm +- 5 mm; the custom pads read
+    # 0.6-1.0 mm on a clamped pen).
+    grasp_width_m: 0.0
+    grasp_force_n: 40.0
+    epsilon_m: 0.08                  # outer: any width up to fully open
+    epsilon_inner_m: 0.08
+    speed: 0.05
+  # LONG FINGERTIP ATTACHMENT (2026-12-23, "body_fr3 - fr3_rgt/lft.step"): two mirrored 30 x 10.75 x 114.1 mm jaws with
+  # an 8.5 mm pen groove at the tip, closed by a wall on one side and open on the other. The pen's TAIL sits in the
+  # groove against the wall, the nib leaves through the OPEN side, which must be on the side nib_toward_tcp (+x =
+  # front of the hand). While enabled this replaces fingertip_*, grasp_tcp_* and grasp_offset_mm for the pen.
+  # enabled: false = the old short pads.
+  attachment:
+    enabled: true
+    # MEASURE: TCP height above surface_world when the closed tips touch the empty sheet in the pen tray
+    # (pick_assemble touch_franka prints it). null = every Franka pick is refused.
+    # 2026-12-23 (user): STANDARD PICK HEIGHT taken from the pose the user put Franka in: tcp world
+    # [-0.8536, 0.3193, 0.4193], rpy [-178.5, -0.8, 94.2], q [0.0294, -0.5266, 0.0409, -2.3635, 0.0338, 1.8494, 0.8539],
+    # gripper open = 0.1111 above the sheet plane there. The grasp repeats that height (this + tip_clearance_m);
+    # x, y and yaw still come from the camera. Not a paper touch-off: the tips may still have been above the sheet.
+    # 0.1101 -> 0.1042 with the refitted calibration: same physical height.
+    touch_tcp_above_surface_m: 0.1042
+    # 2026-12-27 (user): Franka missed a pen, 1.5 mm lower: 0.001 -> -0.0005. 'fast' adds pick_raise_m (1 mm), so its tips
+    # now stop 0.5 mm above the fitted sheet plane (was 2 mm); single steps (franka_pick) 0.5 mm below it.
+    tip_clearance_m: -0.0005         # tips stay this far off the sheet at the grasp
+    groove_above_tip_m: 0.0041       # CAD: groove axis above the tip (pen radius 4.18 mm)
+    wall_from_tcp_m: 0.010           # CAD: closed wall behind the mounting hole. ASSUMES the hole is at tcp x = 0
+    tail_gap_m: 0.003                # aim: tail this far in front of the wall (room for detection error)
+    jaw_width_m: 0.030               # CAD, along the pen
+    jaw_thickness_m: 0.01075         # CAD, across the pen
+    # Jaw gap = gripper reading minus this. 2026-12-23 (user): the jaws REPLACE the Franka fingers -> 0.
+    gap_reduction_m: 0.0
+    # Moves from / to home take the tips up to this world z first (tray rims ~0.385), as HEAL does.
+    transit_tip_z_world_m: 0.45
+    neighbour_margin_m: 0.003        # refuse a pen with another part this close to the jaws' path
+  grasp:
+    # Custom fingertip pads reach below fr3_hand_tcp. MEASURED 2026-12-14: pressed on the board with
+    # fr3_hand_tcp at world z 0.1420 while the detected sheet plane was 0.1197 -> 0.0223 m (this also
+    # absorbs the camera/Franka calibration height error at that spot).
+    fingertip_below_tcp_m: 0.0223
+    fingertip_clearance_m: 0.003     # gap between pad bottom and board at the grasp (only if the z below is null)
+    # FIXED grasp height for fr3_hand_tcp (world z), used on every pick; yaw still follows the pen.
+    # 0.1438 = the grasp that worked 2026-12-14. The camera's sheet plane wandered 0.1185-0.1237 m between
+    # detections and a 0.1221 plane put the pads above the pen's centre (grasp missed). null = from the plane.
+    grasp_tcp_z_world_m: null        # was 0.1418 on the 12.5 cm board (0.1438 too high, 0.1378 picked OK)
+    # fr3_hand_tcp height above the sheet plane (surface_world) at the pen. 0.0134 = 0.1418 minus the old sheet
+    # under that pen (0.1284): the 2026-12-14 grasp carried over to the raised trays.
+    # 2026-12-16 (user): 1 mm lower, 0.0134 -> 0.0124.
+    grasp_tcp_above_surface_m: 0.0124
+    # Which side of the hand the nib sticks out of: "+x" = the FRONT of the Franka hand (faces away from
+    # the robot in its ready pose), so at the hand-over the pen projects forward, nib to the right (HEAL).
+    # "-x" = the back, "any" = whichever needs the least wrist turn.
+    nib_toward_tcp: "+x"
+    hover_m: 0.10                    # tcp above the grasp point at hover
+    pregrasp_m: 0.04
+    lift_m: 0.12
+  speed:
+    lin: 0.04
+    ang: 0.15
+    final_lin: 0.01
+    # moves after the grasp (lift, present, release) - faster since 2026-12-14
+    carry_lin: 0.07
+    carry_final_lin: 0.02
+    carry_ang: 0.25
+    damping: 0.05
+    timeout_s: 60.0
+  max_reach_m: 0.85                  # from fr3_link0 (FR3 spec 0.855). 0.80 -> 0.85 (2026-12-15): the drop above
+                                     # the orange tray is 0.83 m away, solves with 0.88 rad margin
+  joint_limit_margin_rad: 0.1        # refuse a plan whose IK comes within this of a joint limit
+
+# Where the cap goes on, in the world (HEAL base) frame. Franka puts the pen NIB TIP at `nib_point_world`
+# with the pen horizontal and the nib pointing along `nib_axis_world` (toward HEAL); fingers stay vertical.
+# HEAL brings the cap's open end to standoff_m in front of the nib, then pushes it on along -nib_axis.
+assembly:
+  # hand-over nib tip. 2026-12-14 (user): [-0.38, 0.35, 0.25]. 2026-12-15, board raised ~18 cm:
+  #  z 0.25 -> 0.44: ~13 cm above the sheets as before, ~6 cm above the white tray rims (~0.38);
+  #  y 0.35 -> 0.25: at 0.35 the hand-over sits over the cap tray and at z 0.44 HEAL cannot reach the push
+  #  (offline KDL check on heal.urdf). At 0.25 it is just in front of the cap tray, HEAL margin >= 0.2 rad.
+  # z 0.44 -> 0.43 (2026-12-15): the cap needs +19 mm relative to the nib, but HEAL's push at +19 mm hits joint 3's
+  # limit, so Franka presents 10 mm lower instead (HEAL's push stays where it was with +9 mm). ~5 cm above the rims.
+  # x -0.38 -> -0.37 (2026-12-15): push depth +1 cm put HEAL's push at joint 3's limit, so Franka brings the nib
+  # 1 cm toward HEAL instead; HEAL's push end stays where it was and the cap still goes 1 cm deeper.
+  # y 0.25 -> 0.31 (2026-12-15, user): hand-over 6 cm further +y for both arms. At x -0.37 that put HEAL's push
+  # past joint 3's +-1.0 rad limit on every cap, so the nib also moves 7 cm toward HEAL: x -0.30 keeps >= 0.2 rad
+  # margin on all 4 caps (offline KDL sweep), same height, so the cap stays ~6-8 cm above the cap-tray wall
+  # (x -0.35..-0.33, rim z 0.367).
+  nib_point_world: [-0.30, 0.31, 0.43]
+  nib_axis_world: [1.0, 0.0, 0.0]          # from Franka toward HEAL (Franka base is at world x ~ -0.79)
+  # STANDARD HAND-OVER (2026-12-15 ~23:40, the ONLY taught poses - the earlier ones are gone). Live alignment:
+  # HEAL held at its pre pose, Franka jogged +8 cm y and +1.8 cm z (world) until the pen and the cap were
+  # coaxial (user's side photo), the cap's open end ~2 cm in front of the nib. Both poses read here = 'pre'.
+  # Capping: HEAL pushes along push_dir_world in push_step_m steps (one per Enter; 's' = cap on, stop), at most
+  # push_heal_max_m (joint 3 reaches +0.963 of +-1.0 rad at 30 mm); then Franka brings the pen toward the cap in
+  # the same steps, at most push_franka_max_m. With --yes: HEAL pushes push_heal_max_m in one go.
+  # Exact for parts held like that cycle's (in-hand data below); for another grasp Franka is shifted / HEAL turned
+  # about its own z and shifted so the nib and the cap's open end land where they were. compensate_in_hand: false
+  # = the two poses exactly, always.
+  taught:
+    enabled: true
+    compensate_in_hand: true
+    # 2026-12-23 (user): PARALLEL hand-over. Both grippers exactly vertical, pen and cap axes both along world x,
+    # push straight along -x. Relative position from the user's jog (pen and cap lined up by eye); both arms 5 cm
+    # further -y, because HEAL cannot stand vertical at y 0.41 (joint 3).
+    # 20:52 (user): Franka where it was jogged for the first parallel assembly (data/handover_poses/20261223_205247).
+    # 2026-12-24 10:02 (user): y 0.35749 -> 0.3545, jogged at the hand-over until the nib lined up with the cap.
+    # 2026-12-24 10:05 (user): STANDARD hand-over, read live at the end of the push (data/handover_poses, "standard"):
+    # Franka at (-0.40835, 0.35494, 0.57416), HEAL at (-0.27367, 0.35996, 0.67523). The goals here are the ones the
+    # arms were sent to, less how far short they settle (Franka 1.0 mm in x, 0.4 mm in y; HEAL's goal is unchanged).
+    # 2026-12-27 12:01 (user): jogged at the hand-over until nib and cap lined up, read live: y 0.3546 -> 0.35533,
+    # z 0.57417 -> 0.57132 (the nib was 2.9 mm too high). x not touched. ONE pen: check again on the next runs.
+    franka_tcp_world: {xyz: [-0.4074, 0.35533, 0.57132], quat_xyzw: [1.0, 0.0, 0.0, 0.0]}
+    franka_present_high_m: 0.05   # rise of present_high; 0.08 is out of reach with the long attachment
+    franka_nib_in_tcp_m: [0.12712, 0.0, 0.1001]
+    franka_axis_in_tcp: [1.0, -0.0, 0.0]
+    heal_pre_world: {xyz: [-0.21449, 0.36, 0.67469], quat_xyzw: [0.0, 0.0, 0.10669792, 0.99429148]}      # = pre (cap ~2 cm in front of the nib)
+    heal_open_end_in_ee_m: [-0.0347, 0.00753, -0.20999]
+    heal_axis_in_ee: [-0.977231, 0.212178, 0.0]
+    # push direction: exactly along the cap and pen axes, from the cap toward the pen (2026-12-23, user).
+    push_dir_world: [-1.0, 0.0, 0.0]
+    push_step_m: 0.01         # one Enter = 1 cm along the line
+    # 2026-12-16 (user): HEAL does the whole push, Franka holds still. HEAL's joint 3 limit is set by where the
+    # push ENDS, so both arms' hand-over poses start handover_shift_m toward HEAL (against push_dir_world) and HEAL
+    # pushes 50 mm, ending where the old 30 mm push ended (j3 +0.950 offline, 0.963 live). Was 0.03 / 0.02 / 0.03.
+    # 2026-12-23: 0, the parallel poses above are already the start poses.
+    handover_shift_m: 0.0
+    push_heal_max_m: 0.055    # HEAL: 5 steps of 10 mm + one of 5. 0.06 -> 0.055 (2026-12-24, user: 5 mm less push)
+    push_franka_max_m: 0.0    # Franka: no push steps
+    push_m: 0.055             # planned push end for HEAL (= push_heal_max_m)
+    franka_present_dz_m: 0.0     # Franka presents this much above franka_tcp_world
+  standoff_m: 0.03
+  cap_push_depth_m: 0.045                  # how far the cap's open end goes past the nib tip. 0.015 left the cap
+                                           # almost on (2026-12-14): push goes 2 cm further in -x
+                                           # 0.035 -> 0.045 (2026-12-15, user): cap 1 cm further onto the pen
+  push_speed: 0.005
+  release_after_push: true
+  retreat_m: 0.08                          # HEAL backs off along +nib_axis after releasing
+  # HEAL's line-up / back-off moves (were fixed 0.05 back + 0.06 up, and 0.08 straight up): smaller lifts keep
+  # them inside HEAL's reach at the raised hand-over.
+  approach_back_m: 0.05                    # approach = pre + this along +nib_axis + approach_up_m up
+  approach_up_m: 0.03
+  retreat_up_m: 0.03                       # retreat_up = retreat + this up + retreat_up_back_m along +nib_axis
+  retreat_up_back_m: 0.04
+  # Added to every heal_cap goal (world m). 2026-12-14: at 'pre' the cap sat 2 cm off the nib in y;
+  # moving HEAL +2 cm in y lined it up with the pen. 2026-12-15 (raised hand-over, user at 'pre'): +2 mm y and
+  # +7 mm z more. The cap-in-hand offset is recorded from the grasp, so the 3 mm higher grasp is already
+  # compensated; this lifts the cap 7 mm relative to the first raised-tray run.
+  # z 0.007 -> 0.009 (user), then -> 0.019 (2026-12-15, side photo at the push: the cap's top edge touched the
+  # underside of the pen, i.e. the cap axis ~10 mm below the nib axis). +z = up (world z, HEAL base).
+  heal_insert_offset_world_m: [0.0, 0.024, 0.019]   # y 0.022 -> 0.024 (user at the hand-over, 2026-12-15)
+  # After capping (HEAL released and backed off): Franka moves the capped pen this far (world m) from the
+  # present pose, then opens and drops it.
+  franka_release_offset_world_m: [0.0, 0.10, 0.0]   # used only when drop.pen_center_world is null
+  # 2026-12-15: after capping, Franka carries the pen (same orientation, pen along world x) over the ORANGE tray
+  # and lets go there. Orange tray seen at x -0.667..-0.459, y 0.538..0.640 (re-measured 2026-12-15 after the
+  # trays were moved), rim z ~0.35, floor ~0.315.
+  drop:
+    # 21:27 2026-12-15: raw camera frame shows the orange tray at x -0.649..-0.442, y 0.579..0.683 (centre
+    # -0.546, 0.631), rim z ~0.364, floor ~0.31 - ~4 cm further +y than above; 0.59 was only 1 cm inside its near wall.
+    # 22:40 2026-12-15: user moved the tray ~10 cm toward -y (Franka was nearly singular at y 0.63). Raw frame:
+    # x -0.641..-0.430, y 0.480..0.584 (centre -0.535, 0.533), rim z ~0.343, floor ~0.31.
+    # 2026-12-23: re-expressed for the refitted calibration; z 0.42 -> 0.40 (reach with the long attachment).
+    # 21:04: tray moved again: x -0.653..-0.442, y 0.35..0.456, rim z 0.347 -> its centre.
+    # 2026-12-24 09:41: tray moved again: x -0.655..-0.444, y 0.425..0.532, rim z 0.350 -> its centre.
+    # 2026-12-24 10:25: tray moved again (~10 cm toward -y): rim centre -0.551, 0.382, 0.219 x 0.107 m, turned 8.6 deg.
+    # 2026-12-24 11:32: tray moved again: rim centre -0.529, 0.434, 0.219 x 0.106 m, turned 5.4 deg.
+    # 2026-12-24 12:10: tray moved again: rim centre -0.487, 0.412, 0.217 x 0.105 m, turned 5.7 deg.
+    # 2026-12-24 12:45: tray moved again: rim centre -0.523, 0.402, 0.215 x 0.104 m, turned 6.4 deg.
+    # The script does not look for this tray: re-measure when it is moved.
+    # 2026-12-24 12:12 (user): drop 1 cm higher, z 0.40 -> 0.41.
+    pen_center_world: [-0.523, 0.402, 0.41]
+    # after opening, Franka goes this far straight up before it heads home, so the open fingers clear the tray wall
+    lift_after_m: 0.05
+
+# FAST CYCLE ('pick_assemble fast', 2026-12-24, user): one detection, every path planned and checked before anything
+# moves, both arms at once, no stop at waypoints, no trip home between pens, slow only while the cap goes on.
+fast:
+  # How the arms meet at the hand-over (2026-12-26). ds: paced by the DS coupling (ds_sync.py), no stops on the way.
+  # events: the stops of pen_pick_assemble_ws. turns: one arm at a time, only to measure what parallel work saves.
+  sync: ds
+  turns: false
+  ds:
+    beta1: 1.0                     # clock law: the arm that is ahead by L s runs at 1 - beta1 * tanh(beta2 * L)
+    beta2: 0.6
+    lead_margin_s: 0.15            # a lead this small is left alone
+    settle_s: 0.35                 # Franka settling at the hand-over, counted into its arrival
+    lat_tol_m: 0.0015              # gate: nib / cap offset across the push against the plan (joint positions only!)
+    ang_tol_deg: 1.0
+    gate_timeout_s: 5.0            # not in line for this long: both arms stop, nothing released
+    partner_timeout_s: 0.3         # no fresh joint states from Franka: HEAL does not push
+    follow_max_m: 0.002            # HEAL follows the nib's measured sideways offset, at most this far
+  resist_lag_m: 0.0015             # push record: this much further behind than on the free part = resistance
+  franka:
+    v_max: 0.50                    # tip speed (m/s) on free moves
+    joint_vel: 1.2                 # rad/s (FR3 limit 2.62; 1.2 keeps clear of its position-dependent limits)
+    joint_acc: 2.0                 # rad/s^2 (the velocity controller clamps at 4)
+    lag_s: 0.12                    # its 10 % command filter at 100 Hz
+  heal:
+    v_max: 0.50
+    # HEAL's controller REJECTS a command with any joint above its limit (0.5 rad/s unless it was started with
+    # HEAL_COMMISSIONING_VELOCITY_LIMIT) and the arm stops dead. The limit is read from the running controller and
+    # the paths use at most 85 % of it, never more than this.
+    joint_vel: 0.85                # rad/s (URDF: 1.0 for joints 2, 4, 5, 6)
+    joint_acc: 1.0                 # rad/s^2: what the 2026-09 velocity tests used (0.76-1.03)
+    lag_s: 0.07                    # measured in those tests
+    settle_s: 0.2                  # after the gripper service answers (it answers when the fingers have stopped)
+  # Last centimetres onto a part, and the first ones up with it.
+  touch_dist_m: 0.03
+  touch_v: 0.06
+  pick_raise_m: 0.001              # the old moves stopped 0.5-1.5 mm above their goal; these arrive on it
+  # The push: the cap is ~2-3 cm in front of the nib at 'pre'. Quick over the first part, slow once it can touch.
+  push_free_m: 0.015
+  push_free_v: 0.03
+  push_v: 0.010
+  # 2026-12-24 (user): the last centimetre bent HEAL's attachment. Slower there, and no build-up of extra push at the end.
+  push_last_m: 0.010
+  push_last_v: 0.004
+  # Where HEAL really stood in the user's standard assembly (data/handover_poses/20261224_100500_standard.json) against
+  # its goal, and the push that ends 5 mm before that pose.
+  heal_line_offset_world_m: [0.0, 0.0, 0.0005]
+  push_m: 0.0542
+  stage_back_m: 0.12               # Franka waits this far behind the hand-over until HEAL's hand is up out of the tray
+  slide_v: 0.20
+  back_off_m: 0.06                 # both arms straight apart after the release, before they turn away
+  drop_spread_y_m: [0.0, 0.02, -0.02]   # drop points of successive pens, so they do not pile up
+  # While HEAL pushes, the camera looks at the trays again and the next assembly is planned from what it sees.
+  recheck:
+    enabled: true
+    depth_frames: 5                # 1 s at 5 Hz
+    pair_dt_s: 0.06                # early look, HEAL still moving: colour and depth this close in time
+    arm_height_m: 0.025            # this much higher than before the run = an arm over the tray, hiding what is below
+    arm_min_px: 300
+    arm_grow_px: 10
+    match_m: 0.05                  # the same part, moved
+    same_m: 0.0015                 # below this it has not moved (camera noise)
+    same_deg: 2.0
+  # From the plan until just before the grasp the camera keeps checking the two chosen parts (about one picture a second).
+  # Two pictures in a row at the same new pose = moved: that arm brakes, plans again and goes there.
+  last_check:
+    enabled: true
+    move_m: 0.003                  # smaller moves are left to the grippers
+    move_deg: 3.0
+    gate_s: 0.15                   # no change any more from this long before the last 3 cm down
+    max_corrections: 2             # per arm and assembly
+  contact_stop_m: 0.005            # push: HEAL this far behind its plan = pressing: stop, cap seated ...
+  push_min_m: 0.045                # ... but before this much push it is the cap hitting the nib: both arms stop, held
+  max_lag_m: 0.03                  # any other move: this far behind its plan = blocked: both arms stop
+
+# OBSTACLES (2026-12-26): every path of a 'fast' run is checked against them, and where one is in the way of a free move
+# cuRobo plans around it (detour.py). With no obstacles and use: blocked nothing changes and no server is needed.
+curobo:
+  enabled: true
+  # blocked: ask cuRobo only for a path an obstacle is in the way of.
+  # faster:  ask it for every free move as well, and use its answer when it saves time.
+  use: blocked
+  # The server needs a CUDA GPU (curobo_server/server.py). It may run on another computer: put its address here.
+  host: 127.0.0.1
+  port: 5599
+  timeout_s: 2.0                   # per question
+  # Things in the workspace, as boxes in the world (= HEAL base) frame: size [x, y, z] and centre in m. They have to be
+  # entered by hand, the camera does not look for them. Example:
+  #  - {name: post, size: [0.04, 0.04, 0.25], xyz: [-0.62, 0.36, 0.43], rpy_deg: [0, 0, 0]}
+  obstacles: []
+  # Table and trays: only a path made by cuRobo is checked against them (the others go into the trays on purpose).
+  # ESTIMATED from the part positions and rim heights of 24 December: MEASURE before the first run with an obstacle.
+  fixed:
+    - {name: board, size: [1.30, 0.60, 0.30], xyz: [-0.45, 0.45, 0.150]}
+    - {name: pen tray, size: [0.38, 0.38, 0.085], xyz: [-0.84, 0.42, 0.3425]}
+    - {name: cap tray, size: [0.30, 0.38, 0.085], xyz: [-0.20, 0.405, 0.3425]}
+    - {name: drop tray, size: [0.215, 0.104, 0.05], xyz: [-0.523, 0.402, 0.325], rpy_deg: [0, 0, 6.4]}
+  clearance_m: 0.015               # to an obstacle, whole path, held pen / cap included
+  fixed_clearance_m: 0.008
+  arm_clearance_m: 0.020           # a changed path to everywhere the other arm can be meanwhile
+  free_tip_z_m: 0.40               # fingertips above this = free space, cuRobo may change the path (rims: 0.385)
+  grow_m: [0.0, 0.01, -0.01]       # obstacles made this much larger at the 1st, 2nd, 3rd try

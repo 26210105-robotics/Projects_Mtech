@@ -1,0 +1,1480 @@
+{
+ "format_version": 1,
+ "frame": "base_link",
+ "units": "m",
+ "created": "2026-12-24 12:19:49",
+ "n_views": 1,
+ "table_height_m": 0.3054579109277291,
+ "table_height_spread_mm": 0.0,
+ "pick_order": [
+  0,
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14
+ ],
+ "parts": [
+  {
+   "label": "housing",
+   "n_views": 1,
+   "n_obs": 1,
+   "class_agreement": 1.0,
+   "direction_known": true,
+   "direction_votes": [
+    0.49,
+    0
+   ],
+   "assembly_end": "nose",
+   "other_end": "tail",
+   "center_base_m": [
+    -0.754627,
+    0.370846,
+    0.322181
+   ],
+   "R_base_part": [
+    [
+     -0.176541,
+     -0.984268,
+     0.007061
+    ],
+    [
+     0.984082,
+     -0.176647,
+     -0.019446
+    ],
+    [
+     0.020387,
+     0.003516,
+     0.999786
+    ]
+   ],
+   "quat_base_part_xyzw": [
+    0.008947,
+    -0.005193,
+    0.76697,
+    0.641599
+   ],
+   "assembly_end_base_m": [
+    -0.766685,
+    0.438058,
+    0.323574
+   ],
+   "other_end_base_m": [
+    -0.74257,
+    0.303634,
+    0.320789
+   ],
+   "length_mm": 136.599001,
+   "width_mm": 10.044724,
+   "spread_mm": 0.0,
+   "confidence": 0.75,
+   "id": 0,
+   "pickable": false,
+   "grasp": {
+    "position_base_m": [
+     -0.7440239461466208,
+     0.3117420273129691,
+     0.32095655661909217
+    ],
+    "R_base_grasp": [
+     [
+      -0.1765410249867881,
+      0.9842679565798943,
+      -0.007061
+     ],
+     [
+      0.9840821467976241,
+      0.17664719159232822,
+      0.019446
+     ],
+     [
+      0.02038738050348606,
+      -0.003515587089343337,
+      -0.999786
+     ]
+    ],
+    "quat_base_grasp_xyzw": [
+     0.6415991276992216,
+     0.7669703688716065,
+     0.005192642817874466,
+     -0.008947014536476144
+    ],
+    "offset_along_part_mm": -60.1,
+    "opening_mm": 16.4
+   },
+   "in_roi": true,
+   "finger_height_above_sheet_mm": 27.7,
+   "pick_blocked": "open fingers would land on the tray wall/rim (28 mm above the sheet)"
+  },
+  {
+   "label": "housing",
+   "n_views": 1,
+   "n_obs": 1,
+   "class_agreement": 1.0,
+   "direction_known": true,
+   "direction_votes": [
+    0.92,
+    0
+   ],
+   "assembly_end": "nose",
+   "other_end": "tail",
+   "center_base_m": [
+    -0.795825,
+    0.35604,
+    0.322184
+   ],
+   "R_base_part": [
+    [
+     0.067336,
+     -0.997705,
+     0.007061
+    ],
+    [
+     0.997551,
+     0.067188,
+     -0.019446
+    ],
+    [
+     0.018927,
+     0.008353,
+     0.999786
+    ]
+   ],
+   "quat_base_part_xyzw": [
+    0.009514,
+    -0.004061,
+    0.682873,
+    0.730464
+   ],
+   "assembly_end_base_m": [
+    -0.791236,
+    0.424021,
+    0.323474
+   ],
+   "other_end_base_m": [
+    -0.800414,
+    0.288058,
+    0.320895
+   ],
+   "length_mm": 136.296821,
+   "width_mm": 10.303271,
+   "spread_mm": 0.0,
+   "confidence": 0.75,
+   "id": 1,
+   "pickable": true,
+   "grasp": {
+    "position_base_m": [
+     -0.7998691994202634,
+     0.29612709789884767,
+     0.3210472445879274
+    ],
+    "R_base_grasp": [
+     [
+      0.0673359891527729,
+      0.997705370876093,
+      -0.007061
+     ],
+     [
+      0.9975508433192501,
+      -0.06718793256521005,
+      0.019446
+     ],
+     [
+      0.018926964650213558,
+      -0.00835312172846906,
+      -0.999786
+     ]
+    ],
+    "quat_base_grasp_xyzw": [
+     0.7304638756994145,
+     0.6828729850355132,
+     0.004061105858670391,
+     -0.009514201284540757
+    ],
+    "offset_along_part_mm": -60.1,
+    "opening_mm": 16.4
+   },
+   "in_roi": true,
+   "finger_height_above_sheet_mm": -1.5,
+   "blocked_by": [],
+   "near": []
+  },
+  {
+   "label": "housing",
+   "n_views": 1,
+   "n_obs": 1,
+   "class_agreement": 1.0,
+   "direction_known": true,
+   "direction_votes": [
+    0.21,
+    0
+   ],
+   "assembly_end": "nose",
+   "other_end": "tail",
+   "center_base_m": [
+    -0.841702,
+    0.348556,
+    0.322363
+   ],
+   "R_base_part": [
+    [
+     0.168169,
+     -0.985733,
+     0.007061
+    ],
+    [
+     0.985594,
+     0.168006,
+     -0.019446
+    ],
+    [
+     0.017982,
+     0.01023,
+     0.999786
+    ]
+   ],
+   "quat_base_part_xyzw": [
+    0.009708,
+    -0.003573,
+    0.644905,
+    0.764193
+   ],
+   "assembly_end_base_m": [
+    -0.830313,
+    0.415307,
+    0.323581
+   ],
+   "other_end_base_m": [
+    -0.853092,
+    0.281804,
+    0.321145
+   ],
+   "length_mm": 135.45385,
+   "width_mm": 10.499876,
+   "spread_mm": 0.0,
+   "confidence": 0.75,
+   "id": 2,
+   "pickable": true,
+   "grasp": {
+    "position_base_m": [
+     -0.851802231666544,
+     0.28936121541332915,
+     0.3212830009167695
+    ],
+    "R_base_grasp": [
+     [
+      0.16816903154829935,
+      0.9857328849824928,
+      -0.007061
+     ],
+     [
+      0.9855941686085681,
+      -0.16800606208783603,
+      0.019446
+     ],
+     [
+      0.017982270876967344,
+      -0.010229494896129213,
+      -0.999786
+     ]
+    ],
+    "quat_base_grasp_xyzw": [
+     0.7641925582245471,
+     0.6449052033807845,
+     0.0035728137567315743,
+     -0.009708120748686115
+    ],
+    "offset_along_part_mm": -60.1,
+    "opening_mm": 16.4
+   },
+   "in_roi": true,
+   "finger_height_above_sheet_mm": 1.6,
+   "blocked_by": [],
+   "near": []
+  },
+  {
+   "label": "housing",
+   "n_views": 1,
+   "n_obs": 1,
+   "class_agreement": 1.0,
+   "direction_known": true,
+   "direction_votes": [
+    0.4,
+    0
+   ],
+   "assembly_end": "nose",
+   "other_end": "tail",
+   "center_base_m": [
+    -0.871546,
+    0.342836,
+    0.322462
+   ],
+   "R_base_part": [
+    [
+     0.362212,
+     -0.932069,
+     0.007061
+    ],
+    [
+     0.931966,
+     0.362025,
+     -0.019446
+    ],
+    [
+     0.015569,
+     0.013624,
+     0.999786
+    ]
+   ],
+   "quat_base_part_xyzw": [
+    0.010018,
+    -0.002577,
+    0.564701,
+    0.825231
+   ],
+   "assembly_end_base_m": [
+    -0.846792,
+    0.406526,
+    0.323526
+   ],
+   "other_end_base_m": [
+    -0.896299,
+    0.279146,
+    0.321398
+   ],
+   "length_mm": 136.678671,
+   "width_mm": 10.654491,
+   "spread_mm": 0.0,
+   "confidence": 0.75,
+   "id": 3,
+   "pickable": true,
+   "grasp": {
+    "position_base_m": [
+     -0.8933004467172856,
+     0.2868621374848937,
+     0.3215269261180154
+    ],
+    "R_base_grasp": [
+     [
+      0.36221190751970384,
+      0.9320690333602623,
+      -0.007061
+     ],
+     [
+      0.9319657709388739,
+      -0.362024444900446,
+      0.019446
+     ],
+     [
+      0.015568759817281612,
+      -0.01362418237511916,
+      -0.999786
+     ]
+    ],
+    "quat_base_grasp_xyzw": [
+     0.8252306220194844,
+     0.5647011668795899,
+     0.002577388515101579,
+     -0.0100184666794203
+    ],
+    "offset_along_part_mm": -60.1,
+    "opening_mm": 16.4
+   },
+   "in_roi": true,
+   "finger_height_above_sheet_mm": 3.1,
+   "blocked_by": [],
+   "near": []
+  },
+  {
+   "label": "housing",
+   "n_views": 1,
+   "n_obs": 1,
+   "class_agreement": 1.0,
+   "direction_known": true,
+   "direction_votes": [
+    0.36,
+    0
+   ],
+   "assembly_end": "nose",
+   "other_end": "tail",
+   "center_base_m": [
+    -0.809562,
+    0.498851,
+    0.325059
+   ],
+   "R_base_part": [
+    [
+     -0.854614,
+     -0.519217,
+     0.007061
+    ],
+    [
+     0.519014,
+     -0.854545,
+     -0.019446
+    ],
+    [
+     0.016131,
+     -0.012954,
+     0.999786
+    ]
+   ],
+   "quat_base_part_xyzw": [
+    0.006021,
+    -0.008412,
+    0.962931,
+    0.26955
+   ],
+   "assembly_end_base_m": [
+    -0.866674,
+    0.533536,
+    0.326137
+   ],
+   "other_end_base_m": [
+    -0.75245,
+    0.464167,
+    0.323981
+   ],
+   "length_mm": 133.655746,
+   "width_mm": 9.862452,
+   "spread_mm": 0.0,
+   "confidence": 0.75,
+   "id": 4,
+   "pickable": true,
+   "grasp": {
+    "position_base_m": [
+     -0.7582339044702147,
+     0.4676790321018658,
+     0.3240901725422343
+    ],
+    "R_base_grasp": [
+     [
+      -0.8546136693635786,
+      0.5192163857708137,
+      -0.007061
+     ],
+     [
+      0.5190138048445855,
+      0.8545446372596477,
+      0.019446
+     ],
+     [
+      0.016130621521389617,
+      0.012954060285124412,
+      -0.999786
+     ]
+    ],
+    "quat_base_grasp_xyzw": [
+     0.269549480482993,
+     0.9629309762202718,
+     0.00841183342231293,
+     -0.006021101668160304
+    ],
+    "offset_along_part_mm": -60.1,
+    "opening_mm": 16.4
+   },
+   "in_roi": true,
+   "finger_height_above_sheet_mm": 4.5,
+   "blocked_by": [],
+   "near": []
+  },
+  {
+   "label": "housing",
+   "n_views": 1,
+   "n_obs": 1,
+   "class_agreement": 1.0,
+   "direction_known": true,
+   "direction_votes": [
+    0.35,
+    0
+   ],
+   "assembly_end": "nose",
+   "other_end": "tail",
+   "center_base_m": [
+    -0.850324,
+    0.483667,
+    0.325052
+   ],
+   "R_base_part": [
+    [
+     -0.651568,
+     -0.758558,
+     0.007061
+    ],
+    [
+     0.758344,
+     -0.651565,
+     -0.019446
+    ],
+    [
+     0.019352,
+     -0.007315,
+     0.999786
+    ]
+   ],
+   "quat_base_part_xyzw": [
+    0.007267,
+    -0.007363,
+    0.908697,
+    0.417329
+   ],
+   "assembly_end_base_m": [
+    -0.893773,
+    0.534235,
+    0.326342
+   ],
+   "other_end_base_m": [
+    -0.806876,
+    0.433098,
+    0.323761
+   ],
+   "length_mm": 133.365542,
+   "width_mm": 10.080422,
+   "spread_mm": 0.0,
+   "confidence": 0.75,
+   "id": 5,
+   "pickable": false,
+   "grasp": {
+    "position_base_m": [
+     -0.8111908451121467,
+     0.4381208816972684,
+     0.32388971945001943
+    ],
+    "R_base_grasp": [
+     [
+      -0.6515676995610952,
+      0.7585576422270264,
+      -0.007061
+     ],
+     [
+      0.7583436545886333,
+      0.6515648729416682,
+      0.019446
+     ],
+     [
+      0.019351611478587875,
+      0.007315720571660983,
+      -0.999786
+     ]
+    ],
+    "quat_base_grasp_xyzw": [
+     0.4173288327907359,
+     0.9086966670534341,
+     0.007362666004102138,
+     -0.007266619352527194
+    ],
+    "offset_along_part_mm": -60.1,
+    "opening_mm": 16.4
+   },
+   "in_roi": true,
+   "finger_height_above_sheet_mm": -0.8,
+   "blocked_by": [
+    2
+   ],
+   "near": [],
+   "pick_blocked": "jaws would hit housing #2"
+  },
+  {
+   "label": "housing",
+   "n_views": 1,
+   "n_obs": 1,
+   "class_agreement": 1.0,
+   "direction_known": true,
+   "direction_votes": [
+    0.34,
+    0
+   ],
+   "assembly_end": "nose",
+   "other_end": "tail",
+   "center_base_m": [
+    -0.894288,
+    0.443948,
+    0.32459
+   ],
+   "R_base_part": [
+    [
+     -0.04539,
+     -0.998944,
+     0.007061
+    ],
+    [
+     0.998774,
+     -0.04552,
+     -0.019446
+    ],
+    [
+     0.019747,
+     0.00617,
+     0.999786
+    ]
+   ],
+   "quat_base_part_xyzw": [
+    0.00927,
+    -0.004591,
+    0.722962,
+    0.69081
+   ],
+   "assembly_end_base_m": [
+    -0.897343,
+    0.51118,
+    0.325919
+   ],
+   "other_end_base_m": [
+    -0.891232,
+    0.376715,
+    0.32326
+   ],
+   "length_mm": 134.630216,
+   "width_mm": 12.497835,
+   "spread_mm": 0.0,
+   "confidence": 0.75,
+   "id": 6,
+   "pickable": false,
+   "grasp": {
+    "position_base_m": [
+     -0.8915618761899705,
+     0.3839616245375985,
+     0.32340399500161593
+    ],
+    "R_base_grasp": [
+     [
+      -0.04539000879169648,
+      0.998944387584869,
+      -0.007061
+     ],
+     [
+      0.9987741776673434,
+      0.04551972580566099,
+      0.019446
+     ],
+     [
+      0.01974688734488914,
+      -0.006169690046389804,
+      -0.999786
+     ]
+    ],
+    "quat_base_grasp_xyzw": [
+     0.6908104373364692,
+     0.7229619125917023,
+     0.004590943711888709,
+     -0.00927015882162141
+    ],
+    "offset_along_part_mm": -60.1,
+    "opening_mm": 16.4
+   },
+   "in_roi": true,
+   "finger_height_above_sheet_mm": 3.1,
+   "blocked_by": [
+    3
+   ],
+   "near": [],
+   "pick_blocked": "jaws would hit housing #3"
+  },
+  {
+   "label": "cap",
+   "n_views": 1,
+   "n_obs": 1,
+   "class_agreement": 1.0,
+   "direction_known": true,
+   "direction_votes": [
+    0.66,
+    0
+   ],
+   "assembly_end": "open",
+   "other_end": "top",
+   "center_base_m": [
+    -0.269867,
+    0.311467,
+    0.318533
+   ],
+   "R_base_part": [
+    [
+     -0.999935,
+     0.008994,
+     0.007061
+    ],
+    [
+     -0.009129,
+     -0.999769,
+     -0.019446
+    ],
+    [
+     0.006885,
+     -0.019509,
+     0.999786
+    ]
+   ],
+   "quat_base_part_xyzw": [
+    0.003487,
+    -0.009739,
+    0.999936,
+    -0.004531
+   ],
+   "assembly_end_base_m": [
+    -0.289541,
+    0.311287,
+    0.318668
+   ],
+   "other_end_base_m": [
+    -0.250193,
+    0.311647,
+    0.318398
+   ],
+   "length_mm": 39.351459,
+   "width_mm": 12.59889,
+   "spread_mm": 0.0,
+   "confidence": 0.75,
+   "id": 7,
+   "pickable": true,
+   "grasp": {
+    "position_base_m": [
+     -0.2551129645789255,
+     0.3116016983447514,
+     0.31843141186289703
+    ],
+    "R_base_grasp": [
+     [
+      -0.9999346557816932,
+      -0.00899315710236897,
+      -0.007061
+     ],
+     [
+      -0.009128986943988374,
+      0.9997692307250962,
+      0.019446
+     ],
+     [
+      0.006884489605137237,
+      0.019509188109235426,
+      -0.999786
+     ]
+    ],
+    "quat_base_grasp_xyzw": [
+     -0.00453082489660378,
+     0.9999362274764838,
+     0.009739418011782373,
+     -0.0034865947062696196
+    ],
+    "offset_along_part_mm": -14.8,
+    "opening_mm": 18.2
+   },
+   "direction_source": "placement rule: open end toward Franka",
+   "in_roi": true,
+   "finger_height_above_sheet_mm": 0.5,
+   "blocked_by": [],
+   "near": []
+  },
+  {
+   "label": "cap",
+   "n_views": 1,
+   "n_obs": 1,
+   "class_agreement": 1.0,
+   "direction_known": true,
+   "direction_votes": [
+    0.33,
+    0
+   ],
+   "assembly_end": "open",
+   "other_end": "top",
+   "center_base_m": [
+    -0.276207,
+    0.390504,
+    0.320115
+   ],
+   "R_base_part": [
+    [
+     -0.934292,
+     -0.356439,
+     0.007061
+    ],
+    [
+     0.356252,
+     -0.934188,
+     -0.019446
+    ],
+    [
+     0.013528,
+     -0.015653,
+     0.999786
+    ]
+   ],
+   "quat_base_part_xyzw": [
+    0.005234,
+    -0.008923,
+    0.983395,
+    0.181181
+   ],
+   "assembly_end_base_m": [
+    -0.294962,
+    0.397655,
+    0.320387
+   ],
+   "other_end_base_m": [
+    -0.257453,
+    0.383353,
+    0.319844
+   ],
+   "length_mm": 40.14731,
+   "width_mm": 13.21504,
+   "spread_mm": 0.0,
+   "confidence": 0.75,
+   "id": 8,
+   "pickable": true,
+   "grasp": {
+    "position_base_m": [
+     -0.2624215217850507,
+     0.38524750183343953,
+     0.3199153943635482
+    ],
+    "R_base_grasp": [
+     [
+      -0.9342920097252603,
+      0.35643881223583185,
+      -0.007061
+     ],
+     [
+      0.35625201028918657,
+      0.9341875425570141,
+      0.019446
+     ],
+     [
+      0.013527607380733064,
+      0.015652746187050516,
+      -0.999786
+     ]
+    ],
+    "quat_base_grasp_xyzw": [
+     0.18118115662599163,
+     0.9833953304125502,
+     0.008922847368458558,
+     -0.0052340616444919875
+    ],
+    "offset_along_part_mm": -14.8,
+    "opening_mm": 18.2
+   },
+   "direction_source": "placement rule: open end toward Franka",
+   "in_roi": true,
+   "finger_height_above_sheet_mm": 2.3,
+   "blocked_by": [],
+   "near": [
+    11
+   ]
+  },
+  {
+   "label": "cap",
+   "n_views": 1,
+   "n_obs": 1,
+   "class_agreement": 1.0,
+   "direction_known": true,
+   "direction_votes": [
+    0.23,
+    0
+   ],
+   "assembly_end": "open",
+   "other_end": "top",
+   "center_base_m": [
+    -0.19995,
+    0.297101,
+    0.31776
+   ],
+   "R_base_part": [
+    [
+     -0.997637,
+     -0.068346,
+     0.007061
+    ],
+    [
+     0.068198,
+     -0.997482,
+     -0.019446
+    ],
+    [
+     0.008372,
+     -0.018918,
+     0.999786
+    ]
+   ],
+   "quat_base_part_xyzw": [
+    0.003861,
+    -0.009597,
+    0.999363,
+    0.034158
+   ],
+   "assembly_end_base_m": [
+    -0.220079,
+    0.298477,
+    0.317929
+   ],
+   "other_end_base_m": [
+    -0.179821,
+    0.295725,
+    0.317591
+   ],
+   "length_mm": 40.354014,
+   "width_mm": 12.925641,
+   "spread_mm": 0.0,
+   "confidence": 0.75,
+   "id": 9,
+   "pickable": true,
+   "grasp": {
+    "position_base_m": [
+     -0.1852298707854282,
+     0.2960947388326863,
+     0.317636471179613
+    ],
+    "R_base_grasp": [
+     [
+      -0.9976367032255812,
+      0.06834618389940246,
+      -0.007061
+     ],
+     [
+      0.06819797431240138,
+      0.9974822753499524,
+      0.019446
+     ],
+     [
+      0.008372282238353793,
+      0.018918496480188254,
+      -0.999786
+     ]
+    ],
+    "quat_base_grasp_xyzw": [
+     0.03415780061033263,
+     0.9993629130858848,
+     0.009597238274034007,
+     -0.0038607801634614708
+    ],
+    "offset_along_part_mm": -14.8,
+    "opening_mm": 18.2
+   },
+   "direction_source": "placement rule: open end toward Franka",
+   "in_roi": true,
+   "finger_height_above_sheet_mm": 2.2,
+   "blocked_by": [],
+   "near": []
+  },
+  {
+   "label": "cap",
+   "n_views": 1,
+   "n_obs": 1,
+   "class_agreement": 1.0,
+   "direction_known": true,
+   "direction_votes": [
+    0.58,
+    0
+   ],
+   "assembly_end": "open",
+   "other_end": "top",
+   "center_base_m": [
+    -0.178901,
+    0.376634,
+    0.319158
+   ],
+   "R_base_part": [
+    [
+     -0.937661,
+     -0.34748,
+     0.007061
+    ],
+    [
+     0.347294,
+     -0.937555,
+     -0.019446
+    ],
+    [
+     0.013377,
+     -0.015781,
+     0.999786
+    ]
+   ],
+   "quat_base_part_xyzw": [
+    0.005191,
+    -0.008948,
+    0.984251,
+    0.176473
+   ],
+   "assembly_end_base_m": [
+    -0.197957,
+    0.383692,
+    0.31943
+   ],
+   "other_end_base_m": [
+    -0.159844,
+    0.369576,
+    0.318886
+   ],
+   "length_mm": 40.646818,
+   "width_mm": 13.540116,
+   "spread_mm": 0.0,
+   "confidence": 0.75,
+   "id": 10,
+   "pickable": true,
+   "grasp": {
+    "position_base_m": [
+     -0.16506581344947963,
+     0.3715096775872342,
+     0.31896062238646344
+    ],
+    "R_base_grasp": [
+     [
+      -0.9376609205074908,
+      0.3474797616777909,
+      -0.007061
+     ],
+     [
+      0.34729396776133015,
+      0.9375546699486614,
+      0.019446
+     ],
+     [
+      0.01337716497009382,
+      0.015781510757916985,
+      -0.999786
+     ]
+    ],
+    "quat_base_grasp_xyzw": [
+     0.1764726664220487,
+     0.984251180034574,
+     0.008947794787634885,
+     -0.005191297995619174
+    ],
+    "offset_along_part_mm": -14.8,
+    "opening_mm": 18.2
+   },
+   "direction_source": "placement rule: open end toward Franka",
+   "in_roi": true,
+   "finger_height_above_sheet_mm": 0.9,
+   "blocked_by": [],
+   "near": []
+  },
+  {
+   "label": "cap",
+   "n_views": 1,
+   "n_obs": 1,
+   "class_agreement": 1.0,
+   "direction_known": true,
+   "direction_votes": [
+    0.29,
+    0
+   ],
+   "assembly_end": "open",
+   "other_end": "top",
+   "center_base_m": [
+    -0.270748,
+    0.44926,
+    0.321219
+   ],
+   "R_base_part": [
+    [
+     -0.849079,
+     -0.528219,
+     0.007061
+    ],
+    [
+     0.528016,
+     -0.849012,
+     -0.019446
+    ],
+    [
+     0.016267,
+     -0.012783,
+     0.999786
+    ]
+   ],
+   "quat_base_part_xyzw": [
+    0.006066,
+    -0.00838,
+    0.961493,
+    0.274634
+   ],
+   "assembly_end_base_m": [
+    -0.287874,
+    0.45991,
+    0.321547
+   ],
+   "other_end_base_m": [
+    -0.253621,
+    0.43861,
+    0.320891
+   ],
+   "length_mm": 40.341257,
+   "width_mm": 11.962339,
+   "spread_mm": 0.0,
+   "confidence": 0.75,
+   "id": 11,
+   "pickable": true,
+   "grasp": {
+    "position_base_m": [
+     -0.25821984348795046,
+     0.4414691264901542,
+     0.3209789804941807
+    ],
+    "R_base_grasp": [
+     [
+      -0.8490787439388675,
+      0.5282191450824247,
+      -0.007061
+     ],
+     [
+      0.5280158463775985,
+      0.8490118568889223,
+      0.019446
+     ],
+     [
+      0.01626662221676551,
+      0.012782864718684785,
+      -0.999786
+     ]
+    ],
+    "quat_base_grasp_xyzw": [
+     0.2746340271026317,
+     0.9614931817493798,
+     0.008379899338880527,
+     -0.006065467328689242
+    ],
+    "offset_along_part_mm": -14.8,
+    "opening_mm": 18.2
+   },
+   "direction_source": "placement rule: open end toward Franka",
+   "in_roi": true,
+   "finger_height_above_sheet_mm": 3.8,
+   "blocked_by": [],
+   "near": [
+    8,
+    12
+   ]
+  },
+  {
+   "label": "cap",
+   "n_views": 1,
+   "n_obs": 1,
+   "class_agreement": 1.0,
+   "direction_known": true,
+   "direction_votes": [
+    1.03,
+    0
+   ],
+   "assembly_end": "open",
+   "other_end": "top",
+   "center_base_m": [
+    -0.23111,
+    0.491177,
+    0.321755
+   ],
+   "R_base_part": [
+    [
+     -0.509126,
+     -0.860663,
+     0.007061
+    ],
+    [
+     0.860452,
+     -0.50916,
+     -0.019446
+    ],
+    [
+     0.020332,
+     -0.003825,
+     0.999786
+    ]
+   ],
+   "quat_base_part_xyzw": [
+    0.007884,
+    -0.006697,
+    0.86863,
+    0.495353
+   ],
+   "assembly_end_base_m": [
+    -0.241407,
+    0.50858,
+    0.322166
+   ],
+   "other_end_base_m": [
+    -0.220813,
+    0.473774,
+    0.321343
+   ],
+   "length_mm": 40.451178,
+   "width_mm": 14.755474,
+   "spread_mm": 0.0,
+   "confidence": 0.75,
+   "id": 12,
+   "pickable": true,
+   "grasp": {
+    "position_base_m": [
+     -0.22359784706594968,
+     0.4784810327612232,
+     0.3214550013877604
+    ],
+    "R_base_grasp": [
+     [
+      -0.5091259343312672,
+      0.8606630806218695,
+      -0.007061
+     ],
+     [
+      0.860451891725659,
+      0.5091605173894188,
+      0.019446
+     ],
+     [
+      0.02033163667905956,
+      0.0038248119186342073,
+      -0.999786
+     ]
+    ],
+    "quat_base_grasp_xyzw": [
+     0.4953532920814063,
+     0.8686300152632507,
+     0.006697561452027791,
+     -0.007883861901017829
+    ],
+    "offset_along_part_mm": -14.8,
+    "opening_mm": 18.2
+   },
+   "direction_source": "placement rule: open end toward Franka",
+   "in_roi": true,
+   "finger_height_above_sheet_mm": 2.8,
+   "blocked_by": [],
+   "near": [
+    11
+   ]
+  },
+  {
+   "label": "cap",
+   "n_views": 1,
+   "n_obs": 1,
+   "class_agreement": 1.0,
+   "direction_known": true,
+   "direction_votes": [
+    0.39,
+    0
+   ],
+   "assembly_end": "open",
+   "other_end": "top",
+   "center_base_m": [
+    -0.883506,
+    0.203428,
+    0.320766
+   ],
+   "R_base_part": [
+    [
+     -0.988395,
+     0.151744,
+     0.007061
+    ],
+    [
+     -0.151855,
+     -0.988211,
+     -0.019446
+    ],
+    [
+     0.004027,
+     -0.020292,
+     0.999786
+    ]
+   ],
+   "quat_base_part_xyzw": [
+    0.0027802165830205475,
+    -0.009963947202026561,
+    0.9970446409623231,
+    -0.07612472712738591
+   ],
+   "assembly_end_base_m": [
+    -0.907821,
+    0.199692,
+    0.320865
+   ],
+   "other_end_base_m": [
+    -0.859192,
+    0.207164,
+    0.320667
+   ],
+   "length_mm": 49.19992,
+   "width_mm": 18.630049,
+   "spread_mm": 0.0,
+   "confidence": 0.75,
+   "id": 13,
+   "pickable": false,
+   "grasp": {
+    "position_base_m": [
+     -0.8689222378548161,
+     0.2056686195909094,
+     0.3207065816397709
+    ],
+    "R_base_grasp": [
+     [
+      -0.9883946132500732,
+      -0.15174412690102285,
+      -0.007061
+     ],
+     [
+      -0.15185493948301032,
+      0.9882114812228521,
+      0.019446
+     ],
+     [
+      0.004026944977197268,
+      0.02029256835353536,
+      -0.999786
+     ]
+    ],
+    "quat_base_grasp_xyzw": [
+     -0.07612474177302195,
+     0.9970446384612365,
+     0.009964089449853317,
+     -0.0027802027135186494
+    ],
+    "offset_along_part_mm": -14.8,
+    "opening_mm": 18.2
+   },
+   "direction_source": "placement rule: open end toward Franka",
+   "in_roi": false,
+   "finger_height_above_sheet_mm": 178.9,
+   "pick_blocked": "open fingers would land on the tray wall/rim (179 mm above the sheet)"
+  },
+  {
+   "label": "cap",
+   "n_views": 1,
+   "n_obs": 1,
+   "class_agreement": 1.0,
+   "direction_known": true,
+   "direction_votes": [
+    0,
+    0
+   ],
+   "assembly_end": "open",
+   "other_end": "top",
+   "center_base_m": [
+    -0.166832,
+    0.448024,
+    0.320461
+   ],
+   "R_base_part": [
+    [
+     -0.895254,
+     -0.4455,
+     0.007061
+    ],
+    [
+     0.445304,
+     -0.895168,
+     -0.019446
+    ],
+    [
+     0.014984,
+     -0.014265,
+     0.999786
+    ]
+   ],
+   "quat_base_part_xyzw": [
+    0.005662,
+    -0.008658,
+    0.973423,
+    0.228782
+   ],
+   "assembly_end_base_m": [
+    -0.184976,
+    0.457049,
+    0.320765
+   ],
+   "other_end_base_m": [
+    -0.148688,
+    0.438999,
+    0.320158
+   ],
+   "length_mm": 40.532823,
+   "width_mm": 12.206874,
+   "spread_mm": 0.0,
+   "confidence": 0.375,
+   "id": 14,
+   "pickable": true,
+   "grasp": {
+    "position_base_m": [
+     -0.1536225265509538,
+     0.44145353914223884,
+     0.3202399110686347
+    ],
+    "R_base_grasp": [
+     [
+      -0.8952540687614503,
+      0.4455000954754262,
+      -0.007061
+     ],
+     [
+      0.4453040345742944,
+      0.8951682411120115,
+      0.019446
+     ],
+     [
+      0.014983977807107052,
+      0.014264818113588502,
+      -0.999786
+     ]
+    ],
+    "quat_base_grasp_xyzw": [
+     0.22878138445328475,
+     0.973422860590909,
+     0.008657804088368085,
+     -0.005661716614033193
+    ],
+    "offset_along_part_mm": -14.8,
+    "opening_mm": 18.2
+   },
+   "direction_source": "placement rule: open end toward Franka",
+   "in_roi": true,
+   "finger_height_above_sheet_mm": 2.5,
+   "blocked_by": [],
+   "near": []
+  }
+ ],
+ "warnings": [],
+ "view": {
+  "view": 0,
+  "n_parts": 15,
+  "counts": {
+   "housing": 7,
+   "cap": 8
+  },
+  "plane_inliers": 0.8
+ },
+ "T_world_cam": [
+  [
+   0.9971776805307647,
+   0.06893122448196382,
+   0.029751634286241144,
+   -0.43392261338906213
+  ],
+  [
+   0.07279899805006153,
+   -0.984643164606522,
+   -0.15867622467326475,
+   0.41459970391634726
+  ],
+  [
+   0.01835699687291667,
+   0.16039427884145482,
+   -0.9868823111094543,
+   1.2396475787288392
+  ],
+  [
+   0.0,
+   0.0,
+   0.0,
+   1.0
+  ]
+ ],
+ "out_dir": "/home/iitgn-robotics/Saikrishna/pen_pick_assemble_ws/data/detections/20261224_121947",
+ "overlay_path": "/home/iitgn-robotics/Saikrishna/pen_pick_assemble_ws/data/detections/20261224_121947/result.png"
+}

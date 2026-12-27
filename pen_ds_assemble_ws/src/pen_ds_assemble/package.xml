@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>pen_ds_assemble</name>
+  <version>0.1.0</version>
+  <description>Overhead-camera pen cap assembly: Franka holds the pen body, HEAL caps it.</description>
+  <maintainer email="kathroju.saikrishna@iitgn.ac.in">Saikrishna</maintainer>
+  <license>Proprietary</license>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>cv_bridge</exec_depend>
+  <exec_depend>python_orocos_kdl_vendor</exec_depend>
+  <exec_depend>kdl_parser_py</exec_depend>
+  <exec_depend>urdf_parser_py</exec_depend>
+  <exec_depend>franka_msgs</exec_depend>
+  <exec_depend>addverb_cobot_msgs</exec_depend>
+  <test_depend>python3-pytest</test_depend>
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>
