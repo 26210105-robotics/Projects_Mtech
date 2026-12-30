@@ -128,12 +128,22 @@ class Guard:
         return {**self.__dict__, "_kin": None, "_arms": None, "_self": {}, "log": []}
 
     @staticmethod
-    def make(cfg, urdf, T_franka_base, kin=None, client=None):
-        """None when there is nothing to do: the planner is then exactly what it is without this file."""
+    def make(cfg, urdf, T_franka_base, kin=None, client=None, always=False):
+        """None when there is nothing to do: the planner is then exactly what it is without this file. always: obstacles may
+        still come (fast --look)."""
         c = cfg.get("curobo") or {}
-        if not c.get("enabled", False) or not (c.get("obstacles") or c.get("use") == "faster"):
+        if not c.get("enabled", False) or not (always or c.get("obstacles") or c.get("use") == "faster"):
             return None
         return Guard(cfg, urdf() if callable(urdf) else urdf, T_franka_base, kin, client)
+
+    def idle(self):
+        """Nothing in the way of anything: every path stays what it is."""
+        return not self.obstacles and self.use == "blocked"
+
+    def now(self, items):
+        """fast --look: these are the obstacles from here on. Both arms stand still, so no earlier way counts any more."""
+        self.obstacles = read_boxes(items, "obstacles")
+        self.drops.clear()
 
     # ------------------------------------------------------------------ shapes
     @property
@@ -159,7 +169,7 @@ class Guard:
 
     def part(self, c, w, name):
         """What the hand holds along path 'name'."""
-        if name in ("pick", "home"):
+        if name in ("pick", "home", "park"):
             return None
         if w == "heal":
             return c.heal_info["open_end_in_ee_m"], c.heal_info["axis_in_ee"], CAP_M
@@ -420,29 +430,80 @@ class Guard:
     def cycle(self, c, i, only=None, old=None):
         """Mends the paths of Cycle c (assembly i) in place. only: just this arm's; old: the Cycle that is replaced while
         the run goes on. c.before: (boxes of Franka's drop i-1, was that way changed)."""
+        if self.idle():
+            return
         F, H = c.franka, c.heal
+        turns = bool(self.cfg["fast"].get("turns")) and "stage" in F
         if only in (None, "franka"):
-            other = self.swept("heal", self._carry("heal", c))
-            if "slide" in F:
-                self.straight("franka", F["slide"], self.part(c, "franka", "slide"))
-            for n in [k for k in ("pick", "stage", "meet") if k in F]:
-                F[n] = self.mend("franka", F[n], self.part(c, "franka", n), other)
-            last = H["roll" if "roll" in H else "push"]
-            n = len(last.raw["Q"]) - 1
-            part, stand = self.part(c, "franka", "drop"), self.swept("heal", [(last, None, n, n)])     # HEAL has let go
-            was = old.franka["drop"] if old else None
-            if was is None:
-                F["drop"] = self.mend("franka", F["drop"], part, stand)
-            else:                       # nobody can tell HEAL's next path about another way to the drop: the same or none
-                F["drop"] = self.again(F["drop"], part, stand, was)
+            if turns:                                               # HEAL stands where it is until Franka is at 'stage'
+                self._franka(c, self.swept("heal", [(H["pick"], None, 0, 0)]), old)
+            elif c.hold:
+                self._franka(c, self._waiting(c), old)
+            else:
+                try:
+                    self._franka(c, self.swept("heal", self._carry("heal", c)), old)
+                except Blocked:
+                    if old is not None or "roll" not in H:          # in a run nobody can tell HEAL to wait any more
+                        raise
+                    c.hold = True
+                    self._franka(c, self._waiting(c), old)
         if only in (None, "heal"):
             before, changed = c.before or ([], False)
+            if turns:
+                other, new = self._at_stage(c), ()                  # that pose is the same with and without a detour
+                self._heal(c, other, new, [k for k in ("pick", "lift", "push") if k in H])
+                return
             other = self.swept("franka", self._carry("franka", c)) + before
             new = other if any("(detour)" in t.name for t in F.values()) or changed else ()
-            if "push" in H:
-                self.straight("heal", H["push"], self.part(c, "heal", "push"))
-            for n in [k for k in ("pick", "lift", "roll") if k in H]:
-                H[n] = self.mend("heal", H[n], self.part(c, "heal", n), other, new)
+            names = [k for k in ("pick", "lift", "push", "roll") if k in H]
+            if not c.hold:
+                was = dict(H)
+                try:
+                    self._heal(c, other, new, names)
+                    return
+                except Blocked:
+                    if only is not None and c.seen is not None or "roll" not in H or not new:
+                        raise
+                    H.update(was)
+                    c.hold = True
+            # the pick at the same time as Franka's; the way to the hand-over only when Franka stands at 'stage'
+            self._heal(c, other, new, ["pick"])
+            self._heal(c, self._at_stage(c), (), ["roll"])
+
+    def _waiting(self, c):
+        """HEAL with Cycle.hold while Franka goes to 'stage': its pick, and standing at the cap."""
+        return self.swept("heal", [self._until("heal", c, "pick")])
+
+    def _at_stage(self, c):
+        name = "stage" if "stage" in c.franka else "meet"
+        tr = c.franka[name]
+        k = tr.raw["idx"].get("stage", len(tr.raw["Q"]) - 1)
+        return self.swept("franka", [(tr, self.part(c, "franka", name), k, k)])
+
+    def _franka(self, c, other, old):
+        F, H, new = c.franka, c.heal, dict(c.franka)
+        if "slide" in F:
+            self.straight("franka", F["slide"], self.part(c, "franka", "slide"))
+        for n in [k for k in ("pick", "stage", "meet") if k in F]:
+            new[n] = self.mend("franka", F[n], self.part(c, "franka", n), other)
+        last = H["roll" if "roll" in H else "push"]
+        n = len(last.raw["Q"]) - 1
+        part, stand = self.part(c, "franka", "drop"), self.swept("heal", [(last, None, n, n)])         # HEAL has let go
+        was = old.franka["drop"] if old else None
+        if was is None:
+            new["drop"] = self.mend("franka", F["drop"], part, stand)
+        else:                           # nobody can tell HEAL's next path about another way to the drop: the same or none
+            new["drop"] = self.again(F["drop"], part, stand, was)
+        if "park" in F:
+            self.straight("franka", F["park"], None)
+        F.update(new)
+
+    def _heal(self, c, other, new, names):
+        for n in names:
+            if n == "push":
+                self.straight("heal", c.heal[n], self.part(c, "heal", n))
+            else:
+                c.heal[n] = self.mend("heal", c.heal[n], self.part(c, "heal", n), other, new)
 
     def again(self, tr, part, other, was):
         """Franka's drop after its pick was planned again: along the way it had before."""
@@ -459,10 +520,15 @@ class Guard:
     def note(self, c, i):
         """(boxes of Franka's way to the drop, was it changed). A changed path of HEAL has to keep clear of it in any case,
         an unchanged one is looked at again only when the drop was changed."""
+        if self.idle():
+            self.drops[i] = [], False
+            return
         self.drops[i] = self.swept("franka", [self._until("franka", c, "drop")]), "(detour)" in c.franka["drop"].name
 
     def home(self, paths, last=None):
         """Mends the two ways home (dict). last: number of the assembly they follow."""
+        if self.idle():
+            return paths
         z = lambda t: (t, None, 0, len(t.raw["Q"]) - 1)  # noqa: E731
         f0, h0 = paths["franka"], paths["heal"]
         f = self.mend("franka", f0, None, self.swept("heal", [z(h0)]))

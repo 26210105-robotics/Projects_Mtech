@@ -26,6 +26,20 @@ URDF = simdrive.urdfs()
 RES = json.load(open(os.path.join(HERE, "layout.json")))
 
 
+def scene_cfg():
+    """The config with the table as it was on 24 December: these tests bring their own obstacles, and must not depend on
+    what stands on the real table today."""
+    cfg = load_config(os.path.join(HERE, "..", "config", "pick_assemble.yaml"))
+    cfg["curobo"].update(obstacles=[], fixed=[
+        dict(name="board", size=[1.30, 0.60, 0.30], xyz=[-0.45, 0.45, 0.150]),
+        dict(name="pen tray", size=[0.38, 0.38, 0.085], xyz=[-0.84, 0.42, 0.3425]),
+        dict(name="cap tray", size=[0.30, 0.38, 0.085], xyz=[-0.20, 0.405, 0.3425]),
+        dict(name="drop tray", size=[0.215, 0.104, 0.05], xyz=[-0.523, 0.402, 0.325], rpy_deg=[0, 0, 6.4])])
+    cfg["assembly"]["drop"]["pen_center_world"] = [-0.523, 0.402, 0.41]
+    cfg["heal"]["gripper"]["housing_m"] = [0.09, 0.14, 0.13]
+    return cfg
+
+
 class Direct(detour.Client):
     """The stand-in without a socket."""
     engine = None
@@ -45,7 +59,7 @@ class Fake(detour.Client):
 
 
 def planner(obstacles, client=Direct, **cu):
-    cfg = load_config(os.path.join(HERE, "..", "config", "pick_assemble.yaml"))
+    cfg = scene_cfg()
     cfg["curobo"].update(obstacles=obstacles, **cu)
     k, cal = simdrive.kins(cfg, URDF), Calibration(cfg)
     g = detour.Guard.make(cfg, URDF, cal.franka_base_in_world(), None, client(cfg["curobo"]))
@@ -105,7 +119,7 @@ def test_the_push_is_not_touched(plain, mended):
 
 def test_push_and_slide_are_never_replaced(plain):
     """events + faster: they are paths of their own there. A planner that is always 'faster' must not get them."""
-    cfg = load_config(os.path.join(HERE, "..", "config", "pick_assemble.yaml"))
+    cfg = scene_cfg()
     cfg["fast"]["sync"] = "events"
     cfg["curobo"].update(use="faster", clearance_m=0.015)
     k, cal, asked = simdrive.kins(cfg, URDF), Calibration(cfg), []
@@ -126,6 +140,7 @@ def test_an_obstacle_at_the_cap_end_of_the_drop_is_seen():
     """The cap makes the pen 18 mm longer: this box is 16 mm from the bare pen and touches the cap."""
     pl, at = planner([dict(name="b", size=[.012, .03, .03], xyz=[-.4366, .4013, .3819])],
                      client=lambda c: Fake(c, lambda m: dict(ok=False, why="none")))
+    pl.f["drop_ways"] = None                                    # only the usual drop: the others would avoid it
     with pytest.raises(fast.PartError):
         pl.cycle(at, 0, *(next(p for p in RES["parts"] if p["id"] == i) for i in (4, 7)))
 
@@ -229,7 +244,7 @@ def test_guard_goes_to_another_process(mended):
 
 
 def test_robot_files_are_the_robots():
-    cfg = load_config(os.path.join(HERE, "..", "config", "pick_assemble.yaml"))
+    cfg = scene_cfg()
     for w, k in simdrive.kins(cfg, URDF).items():
         m, rng = standin.Model(w), np.random.default_rng(0)
         assert m.gap(np.array(cfg[w]["home_joints"]), None) > 0
@@ -272,3 +287,39 @@ def test_abandoned_questions_are_skipped():
     t = time.time()
     assert detour.Client(dict(port=s.server_address[1])).ask(op="hello")["ok"] and time.time() - t < 1.0 and len(asked) == 1
     s.shutdown()
+
+
+def test_an_obstacle_behind_the_drop_tray():
+    """The usual drop is too close to it: the pen turned a little, and a step aside before the way home."""
+    pl, at = planner([dict(name="near", size=[0.10, 0.40, 0.40], xyz=[-0.607, 0.69, 0.50])])
+    c, at = pl.next_cycle(RES, at, 0, pick_convenient)
+    assert pl.way != fast.USUAL
+    home, g = pl.go_home(at), pl.guard
+    for n, t in {**c.franka, "home": home["franka"]}.items():
+        assert g.distance("franka", t, g.part(c, "franka", n), g.boxes(g.obstacles))[0] >= 0.015, n
+    # both ends of the capped pen are still inside the drop tray
+    T = pl.world("franka", c.franka["drop"].q[-1])
+    end, ax, L, _ = g.part(c, "franka", "drop")
+    a = np.radians(6.4)
+    for p in (end, np.asarray(end) - np.asarray(ax) * L):
+        d = (T[:3, :3] @ p + T[:3, 3])[:2] - [-0.523, 0.402]
+        x, y = d[0] * np.cos(a) + d[1] * np.sin(a), -d[0] * np.sin(a) + d[1] * np.cos(a)
+        assert abs(x) < 0.1075 and abs(y) < 0.052, (x, y)
+    pl, at = planner([])
+    pl.next_cycle(RES, at, 0, pick_convenient)
+    assert pl.way == fast.USUAL
+
+
+def test_a_new_path_during_the_run_keeps_the_drop():
+    """A pen that moved: the arm's own process plans again with a planner of its own, and drops where it was planned."""
+    near = [dict(name="near", size=[0.10, 0.40, 0.40], xyz=[-0.607, 0.69, 0.50])]
+    pl, at = planner(near)
+    c, _ = pl.next_cycle(RES, at, 0, pick_convenient)
+    own, at = planner(near)
+    pen = json.loads(json.dumps(c.pen))
+    for k in ("center_base_m", "assembly_end_base_m", "other_end_base_m"):
+        pen[k][0] -= 0.01
+    pen["grasp"]["position_base_m"][0] -= 0.01
+    q = c.franka["pick"].q[len(c.franka["pick"].q) // 3]
+    new, _, _ = own.replan("franka", c, 0, q, pen)
+    assert np.allclose(new.franka["drop"].T_end, c.franka["drop"].T_end, atol=2e-3)

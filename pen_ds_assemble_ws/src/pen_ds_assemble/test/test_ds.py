@@ -105,8 +105,8 @@ def past_gate(r_arms, c):
 class Faulty:
     """A fault that starts once HEAL is past the gate."""
 
-    def __init__(self, tmp, kind, mm=0.0):
-        self.pl, self.cyc, self.home = planned(tmp, 1)
+    def __init__(self, tmp, kind, mm=0.0, **f):
+        self.pl, self.cyc, self.home = planned(tmp, 1, **f)
         self.kind, self.mm, self.left = kind, mm, mm / 1000
         self.sim = dict(urdf=URDF, faults=[self.fault], stale=self.stale)
         self.c = self.cyc[0]
@@ -139,7 +139,7 @@ class Faulty:
 
 
 def test_heal_follows_a_small_shove_of_franka(tmp_path):
-    r = Faulty(tmp_path, "shove", 1.5).run()
+    r = Faulty(tmp_path, "shove", 1.5, side_stop_m=0).run()                # the coupling alone, without the sideways check
     assert r["errors"] == [] and released(r)
     lat = np.array([x[2] for x in r["arms"]["heal"].syncs[0][1].log])
     assert 0.0013 < lat.max() < 0.0018 and lat[-300:].max() < 0.0002       # the shove is seen, then followed
@@ -148,7 +148,7 @@ def test_heal_follows_a_small_shove_of_franka(tmp_path):
 @pytest.mark.parametrize("kind,mm,why", [("shove", 6.0, "not in line"), ("lost", 0, "news from Franka"),
                                          ("wall", 30.0, "blocked after"), ("stuck", 0, "behind its plan")])
 def test_faults_stop_both_arms_and_release_nothing(tmp_path, kind, mm, why):
-    r = Faulty(tmp_path, kind, mm).run()
+    r = Faulty(tmp_path, kind, mm, **(dict(side_stop_m=0) if kind == "shove" else {})).run()
     assert any(why in e for e in r["errors"]), r["errors"]
     assert not released(r) and "dropped" not in r["times"]
     for a in r["arms"].values():
@@ -161,6 +161,29 @@ def test_contact_near_the_end_counts_as_seated_and_is_recorded(tmp_path):
     assert r["errors"] == [] and released(r)
     row = open(os.path.join(tmp_path, "pushes", "pushes.csv")).read().splitlines()[1].split(",")
     assert row[2] == "contact" and abs(float(row[5]) - 48.0) < 1.5
+
+
+def test_sideways_push_stops_both_arms_before_the_cap_is_on(tmp_path):
+    r = Faulty(tmp_path, "shove", 1.5).run()
+    assert any("sideways" in e for e in r["errors"]), r["errors"]
+    assert not released(r) and "dropped" not in r["times"]
+
+
+def test_side_load():
+    f = dict(side_stop_m=0.0007, side_late=[0.045, 0.0008], side_done_m=0.050, push_free_m=0.015)
+
+    def push(side_at, offset=0.0):
+        s = fast.SideLoad(f, np.zeros(3), D)
+        for x in np.arange(0.014, 0.0542, 0.0001):
+            how = s([-x, offset + side_at(x), 0.0])
+            if how:
+                return how, s.at
+        return None, s.at
+    assert push(lambda x: 0.0006)[0] is None and push(lambda x: 0.0, 0.0015)[0] is None
+    assert push(lambda x: 0.0009 * (x > 0.035)) == ("blocked", pytest.approx(0.0351, abs=2e-4))
+    assert push(lambda x: 0.00075 * (x > 0.047)) == ("seated", pytest.approx(0.0500, abs=3e-4))
+    assert push(lambda x: 0.0009 * (x > 0.047))[0] == "blocked"
+    assert fast.side_load(dict(f, side_stop_m=0), np.zeros(3), D) is None
 
 
 def test_taking_turns_moves_one_arm_at_a_time(tmp_path):

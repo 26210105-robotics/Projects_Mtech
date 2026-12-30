@@ -57,7 +57,11 @@ BAD='BUG|scheduling while atomic|sleeping function|WARNING: CPU|Xid|self-detecte
 status() {      # kernel messages since the last load; fails when one looks bad
     local log
     log=$(journalctl -k -b -o cat --no-pager 2>/dev/null | tac | sed '/^nvrt-load-/q' | tac)
-    case "$log" in nvrt-load-*) ;; *) die "no load found in the kernel log since the PC was started" ;; esac
+    [ -n "$log" ] || die "the kernel log cannot be read by this user"
+    # 2026-12-28, new PC: there the system loads its own driver, so there is no mark: check everything since the start
+    case "$log" in nvrt-load-*) ;; *)
+        lsmod | grep -q '^nvidia ' || die "no GPU driver is loaded"
+        echo "driver loaded by the system: checking the kernel log since the PC was started" ;; esac
     if grep -E "$BAD" <<< "$log"; then die "kernel problems above: do not start the robots, reboot"; fi
     echo "no kernel problems since the driver was loaded"
 }

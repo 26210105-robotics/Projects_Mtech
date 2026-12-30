@@ -112,6 +112,7 @@ class PhaseTracker(Tracker):
         dt = 0.01 if self.t is None else float(np.clip(t - self.t, 0.0, 0.03))
         self.t = t
         want, hold, shift = self.sync(t, self.s, q)
+        want = min(want, self.pace)                              # 0 while something is in the work area
         k = self._k(hold)
         if hold is not None:
             want = min(want, np.sqrt(2.0 * k * max(hold - self.s - self.rate * dt, 0.0)))
@@ -142,6 +143,7 @@ class FrankaMeet:
     def __init__(self, a, i, tr, clear, T_present, nib):
         self.a, self.i, self.tr, self.clear, self.p = a, i, tr, clear, params(a.cfg)
         self.T0, self.nib = T_present, nib
+        self.first = None                                       # Event: set at 'stage', HEAL lifts its cap only then (Cycle.hold)
         a.after = lambda: deviation(a.world(a.q), T_present, nib)
 
     def __call__(self, t, s, q):
@@ -149,6 +151,10 @@ class FrankaMeet:
         a.eta = a.now() + (self.tr.T - s) + p["settle_s"]
         o = a.board.get("heal")
         rate = 1.0
+        if self.first is not None and s >= self.tr.marks["stage"] - 0.02:
+            self.first.set()
+        if self.first is not None and not self.first.is_set():
+            return 1.0, self.tr.marks["stage"], None            # HEAL waits for this arm, so this one does not wait for HEAL
         if o["cycle"] == self.i:
             rate = lead_rate(o["eta"] - a.eta - p["lead_margin_s"], p["beta1"], p["beta2"])
         return rate, (None if self.clear.is_set() else self.tr.marks["stage"]), None
@@ -163,11 +169,14 @@ class HealRoll:
         self.is_open, self.shut_since, self.shift, self.asked = False, None, np.zeros(3), False
         self.lat = self.ang = np.nan
         self.log = []
+        self.first = None                                       # Event: no step before Franka stands at 'stage' (Cycle.hold)
 
     def __call__(self, t, s, q):
         a, p, m = self.a, self.p, self.tr.marks
         now = a.now()
         a.eta = now + max(m["near"] - s, 0.0)
+        if self.first is not None and not self.first.is_set():
+            return 0.0, 0.0, None
         o = a.board.get("franka")
         there = self.present.is_set() and o["cycle"] == self.i
         fresh = now - o["stamp"] < p["partner_timeout_s"]

@@ -297,7 +297,8 @@ def test_attachment_seats_tail_in_pocket(yaw):
     tail_x = (G[:3, :3].T @ (tail - G[:3, 3]))[0]
     assert abs(tail_x - (-a["wall_from_tcp_m"] + a["tail_gap_m"])) < 1e-9     # in front of the wall, not in it
     assert G[:3, 0] @ axis > 0.999                                       # nib leaves through the open side (+x)
-    assert abs(G[2, 3] - plan.surface_z(c, *G[:2, 3]) - 0.080 - a["tip_clearance_m"]) < 1e-9     # touch-off + clearance
+    up = 0.0 if a.get("far_raise") is None else a["far_raise"][2] * np.interp(G[1, 3], a["far_raise"][:2], [0.0, 1.0])
+    assert abs(G[2, 3] - plan.surface_z(c, *G[:2, 3]) - 0.080 - a["tip_clearance_m"] - up) < 1e-9     # touch-off + clearance
     assert np.allclose(info["nib_in_tcp_m"], [0.12712, 0.0, 0.0759], atol=1e-6)
     pres = plan.franka_present(info["nib_in_tcp_m"], info["axis_in_tcp"], c)["present"]
     old = plan.franka_present(c["assembly"]["taught"]["franka_nib_in_tcp_m"], [1, 0, 0], c)["present"]

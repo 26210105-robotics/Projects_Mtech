@@ -213,6 +213,8 @@ class Tracker:
     """Joint velocity commands that follow a Traj, then settle on its end.
     lag: the arm follows a velocity command this much later; the error is taken against the reference of then."""
 
+    pace = 1.0                   # 0 .. 1 of the planned speed (fast.Drive.run: pause); t is then the time in the plan
+
     def __init__(self, traj: Traj, v_lim, a_lim, lag, kp=3.0, ki=6.0, dt=0.01):
         self.tr, self.lag, self.kp, self.ki, self.dt = traj, lag, kp, ki, dt
         self.v_lim, self.a_lim = np.asarray(v_lim, float), np.asarray(a_lim, float)
@@ -232,11 +234,17 @@ class Tracker:
         _, qd = self.tr.at(t)
         if t > self.tr.T:
             qd = np.zeros_like(qd)
-        q_ref, _ = self.tr.at(t - self.lag)
+        q_ref, _ = self.tr.at(t - self.lag * self.pace)
         self.e = q_ref - np.asarray(q, float)
         if t > self.tr.T + self.lag:             # settling: the joints stick below a few mrad/s, so push harder
             self.I = np.clip(self.I + self.ki * self.e * self.dt, -0.02, 0.02)
-        return self._out(qd + self.kp * self.e + self.I)
+        return self._out(self.pace * qd + self.kp * self.e + self.I)
+
+    def next_pace(self, t, held, dt):
+        """One step of the pace toward standstill (held) or full speed, as quick as the joints allow."""
+        v = float(np.abs(self.tr.at(t)[1]).max())
+        k = float(np.clip((1.2 if held else 0.4) * self.a_lim.min() / max(v, 1e-6), 1.0, 8.0))
+        return max(self.pace - k * dt, 0.0) if held else min(self.pace + k * dt, 1.0)
 
     def _out(self, cmd):
         cmd = cmd / max(1.0, float((np.abs(cmd) / self.v_lim).max()))

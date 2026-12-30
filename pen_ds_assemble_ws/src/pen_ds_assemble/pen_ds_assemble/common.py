@@ -69,6 +69,16 @@ def expand(p: str) -> str:
     return os.path.abspath(os.path.expanduser(os.path.expandvars(p)))
 
 
+def franka_description() -> str:
+    """Folder of the Franka robot model: the one of the sourced workspace, which is the one the running robot uses. Robot
+    file, its includes and meshes then all belong to the same version (2026-12-28: this PC has two that do not mix)."""
+    try:
+        from ament_index_python.packages import get_package_share_directory
+        return get_package_share_directory("franka_description")
+    except Exception:  # noqa: BLE001
+        raise RuntimeError("no franka_description: source the Franka workspace first (the one the robot is launched from)")
+
+
 def default_config_path() -> str:
     try:
         from ament_index_python.packages import get_package_share_directory

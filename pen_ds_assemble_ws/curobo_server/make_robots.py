@@ -65,7 +65,8 @@ def tool_spheres(w, cfg):
     a = np.array(cfg["heal"]["attachment"]["open_side_in_ee"], float) * [1, 1, 0]
     a /= np.linalg.norm(a)
     b = np.cross([0, 0, 1.0], a)
-    S = [[*(a * x + b * y + [0, 0, z]), 0.040] for x in (-0.023, 0.023) for y in (-0.047, 0, 0.047) for z in (-0.022, -0.065, -0.108)]
+    half = float((cfg["heal"]["gripper"].get("housing_m") or (0.09, 0.14, 0.13))[1]) / 2 - 0.023
+    S = [[*(a * x + b * y + [0, 0, z]), 0.040] for x in (-0.023, 0.023) for y in (-half, 0, half) for z in (-0.022, -0.065, -0.108)]
     for s in (-1, 1):                                               # jaws, from closed (5 mm) to open (45 mm)
         S += [[*(b * s * y + [0, 0, z]), 0.020] for y in (0.017, 0.037, 0.057) for z in np.linspace(-0.14, -L + 0.018, 4)]
     end, ax = np.array(t["heal_open_end_in_ee_m"], float), np.array(t["heal_axis_in_ee"], float)
@@ -130,7 +131,7 @@ def make(w, cfg, kin, arms):
              spheres=geo, ignore=ign,
              # the spheres are thicker than the links: at HEAL's hand-over link 4 and the gripper overlap by 1 mm as spheres
              # and are 36 mm apart in truth. Added to the radii for the arm against itself only.
-             self_buffer={"heal_l4": -0.005, "tool": -0.005} if w == "heal" else {}, joint_vel=float(cfg["fast"][w]["joint_vel"]), joint_acc=float(cfg["fast"][w]["joint_acc"]))
+             self_buffer={"heal_l4": -0.005, "tool": -0.012} if w == "heal" else {}, joint_vel=float(cfg["fast"][w]["joint_vel"]), joint_acc=float(cfg["fast"][w]["joint_acc"]))
     os.makedirs(os.path.join(HERE, "robots"), exist_ok=True)
     open(os.path.join(HERE, "robots", w + ".urdf"), "w").write("\n".join(x))
     json.dump(d, open(os.path.join(HERE, "robots", w + ".json"), "w"), indent=1)

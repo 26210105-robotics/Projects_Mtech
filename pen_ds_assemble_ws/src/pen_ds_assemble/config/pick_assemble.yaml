@@ -11,11 +11,11 @@ frames:
 # Pose of the driver's `camera_link` in each robot base. Each robot uses ITS OWN calibration:
 # Franka goals = T_franka_cam @ inv(T_heal_cam) @ (world goal), never the bringup's world->base TF.
 camera:
-  color_topic: /camera/camera/color/image_raw
-  depth_topic: /camera/camera/aligned_depth_to_color/image_raw
-  info_topic: /camera/camera/color/camera_info
-  link_frame: camera_link
-  optical_frame: camera_color_optical_frame   # camera_link -> this is read from the driver's own TF
+  color_topic: /cam1/cam1/color/image_raw
+  depth_topic: /cam1/cam1/aligned_depth_to_color/image_raw
+  info_topic: /cam1/cam1/color/camera_info
+  link_frame: cam1_link
+  optical_frame: cam1_color_optical_frame   # camera_link -> this is read from the driver's own TF
   depth_frames: 8                  # aligned depth frames median-averaged per detection
   # 2026-12-23: refitted to the robot models with the camera depth, two arm poses (pick + home); was tuned by eye.
   T_heal_camlink:
@@ -125,7 +125,7 @@ heal:
   robot_description_topic: /robot_description
   velocity_command_topic: /velocity_controller/commands
   home_joints: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-  rc_ds_path: ~/Debojit_WS/RC-DS     # DLSVelocityCommander (read-only import)
+  rc_ds_path: ~/pen_rcds     # DLSVelocityCommander (read-only import)
   # Fingertip geometry, from ~/heal_eye_in_hand_ws/src/heal_eye_in_hand/config/eye_in_hand.yaml (2026-12-11).
   tcp_offset_m: 0.2232               # fingertip ends below the end-effector origin along -z_ee (upper bound)
   tcp_xy_correction_ee_m: [0.0, 0.0]
@@ -137,6 +137,9 @@ heal:
     force: 100.0
     settle_s: 1.0
     open_width_m: 0.09               # between the original finger pads
+    # Outer size of the opened gripper for the collision checks: along the cap, across the fingers, height. 2026-12-28: 168 mm
+    # across in the camera picture (was assumed 140); the other two are ASSUMED: measure.
+    housing_m: [0.10, 0.18, 0.13]
   # CAP ATTACHMENT (2026-12-23, "prk_lft/rgt_stp.STEP"): sleeves over the original fingers, 30 mm wide, with a 23 mm deep
   # and 10.5 mm high pocket at the tip. The cap's DOME sits against the closed wall, its open end sticks out of the open
   # side. The jaw ends are flush with the finger ends (user), so the tip length and grasp height are unchanged.
@@ -248,7 +251,14 @@ franka:
     touch_tcp_above_surface_m: 0.1042
     # 2026-12-27 (user): Franka missed a pen, 1.5 mm lower: 0.001 -> -0.0005. 'fast' adds pick_raise_m (1 mm), so its tips
     # now stop 0.5 mm above the fitted sheet plane (was 2 mm); single steps (franka_pick) 0.5 mm below it.
-    tip_clearance_m: -0.0005         # tips stay this far off the sheet at the grasp
+    # 2026-12-28: -0.0005 missed the pen, 8.4 mm lower hit the tray floor (pen at x -0.797). User: 4 mm above that hit
+    # -> -0.0049, i.e. 4.4 mm below the 27 Dec height. For today's pen tray only.
+    # 2026-12-29 19:07 (user): Franka picks 1 mm higher, -0.0049 -> -0.0039.
+    tip_clearance_m: -0.0039         # tips stay this far off the sheet at the grasp
+    # 2026-12-28 21:10 (user): on the far side of the pen tray the tips hit its floor (pick at y 0.542). Franka picks 2 mm higher
+    # there: [y where the raise starts, y from where it is full, raise in m]. y of the GRASP, about 6 cm nearer than the pen's middle.
+    # 2026-12-29 00:36: also at y 0.438 (cartesian_reflex 0.2 s after the jaws began to close; touched the floor? not proven).
+    far_raise: [0.40, 0.45, 0.002]
     groove_above_tip_m: 0.0041       # CAD: groove axis above the tip (pen radius 4.18 mm)
     wall_from_tcp_m: 0.010           # CAD: closed wall behind the mounting hole. ASSUMES the hole is at tcp x = 0
     tail_gap_m: 0.003                # aim: tail this far in front of the wall (room for detection error)
@@ -334,7 +344,12 @@ assembly:
     # arms were sent to, less how far short they settle (Franka 1.0 mm in x, 0.4 mm in y; HEAL's goal is unchanged).
     # 2026-12-27 12:01 (user): jogged at the hand-over until nib and cap lined up, read live: y 0.3546 -> 0.35533,
     # z 0.57417 -> 0.57132 (the nib was 2.9 mm too high). x not touched. ONE pen: check again on the next runs.
-    franka_tcp_world: {xyz: [-0.4074, 0.35533, 0.57132], quat_xyzw: [1.0, 0.0, 0.0, 0.0]}
+    # 2026-12-28 11:38 (user): jogged until nib and cap lined up (pen was ~9 mm beside the cap), read live with HEAL on its
+    # line (y 0.3601, z 0.6751): y 0.35533 -> 0.3482. x, z not touched. Cause of the 7 mm change is not known: check again.
+    # 2026-12-28 14:48 (user): lined up again, read live: y 0.3482 -> 0.3522, z 0.57132 -> 0.57357 (corrected for HEAL standing
+    # +1.0 mm in y, -0.2 mm in z beside its line). x not touched. Third value in two days: something moves.
+    # 2026-12-28 21:02 (user): lined up again, read live with HEAL on its line: y 0.3522 -> 0.3476, z 0.57357 -> 0.57352.
+    franka_tcp_world: {xyz: [-0.4074, 0.3476, 0.57352], quat_xyzw: [1.0, 0.0, 0.0, 0.0]}
     franka_present_high_m: 0.05   # rise of present_high; 0.08 is out of reach with the long attachment
     franka_nib_in_tcp_m: [0.12712, 0.0, 0.1001]
     franka_axis_in_tcp: [1.0, -0.0, 0.0]
@@ -436,10 +451,11 @@ fast:
   # The push: the cap is ~2-3 cm in front of the nib at 'pre'. Quick over the first part, slow once it can touch.
   push_free_m: 0.015
   push_free_v: 0.03
-  push_v: 0.010
+  # 2026-12-29 (user): slower where the cap touches, the robots locked up: push_v 0.010 -> 0.005, push_last_v 0.004 -> 0.002.
+  push_v: 0.005
   # 2026-12-24 (user): the last centimetre bent HEAL's attachment. Slower there, and no build-up of extra push at the end.
   push_last_m: 0.010
-  push_last_v: 0.004
+  push_last_v: 0.002
   # Where HEAL really stood in the user's standard assembly (data/handover_poses/20261224_100500_standard.json) against
   # its goal, and the push that ends 5 mm before that pose.
   heal_line_offset_world_m: [0.0, 0.0, 0.0005]
@@ -447,6 +463,21 @@ fast:
   stage_back_m: 0.12               # Franka waits this far behind the hand-over until HEAL's hand is up out of the tray
   slide_v: 0.20
   back_off_m: 0.06                 # both arms straight apart after the release, before they turn away
+  # Only with an obstacle, tried in this order until one is free: [the drop point moved by x, y (m), the pen turned (deg), let go this
+  # much higher (m, may be left out);
+  # how far Franka then goes aside (x, y) before it turns to where it goes next]. The first one is the usual way.
+  drop_ways:
+    - [[0.0, 0.0, 0.0], [0.0, 0.0]]
+    - [[0.0, 0.0, 0], [0.0, -0.10]]
+    - [[0.008, 0.0, 0], [0.0, -0.10]]
+    - [[0.0, -0.005, 12], [0.0, -0.10]]
+    - [[0.0, -0.010, 20], [0.0, -0.10]]
+    - [[0.0, -0.005, -12], [0.0, -0.10]]
+    - [[0.0, 0.0, 0, 0.02], [0.0, -0.10]]
+    - [[0.0, -0.010, 20, 0.02], [0.0, -0.10]]
+    - [[0.0, -0.010, 20, 0.04], [0.0, -0.10]]
+  look_give_up_s: 120.0            # --look: a table that never comes to rest, or no free way: both arms stay where they are
+  look_park_m: [0.0, -0.10, 0.05]  # --look: after each drop Franka goes this far aside (x, y) and up (z) before the cameras look
   drop_spread_y_m: [0.0, 0.02, -0.02]   # drop points of successive pens, so they do not pile up
   # While HEAL pushes, the camera looks at the trays again and the next assembly is planned from what it sees.
   recheck:
@@ -467,9 +498,63 @@ fast:
     move_deg: 3.0
     gate_s: 0.15                   # no change any more from this long before the last 3 cm down
     max_corrections: 2             # per arm and assembly
-  contact_stop_m: 0.005            # push: HEAL this far behind its plan = pressing: stop, cap seated ...
+  # 2026-12-29 (user): press less before giving up, 0.005 -> 0.002 (never more than 0.0008 behind in the pushes so far).
+  contact_stop_m: 0.002            # push: HEAL this far behind its plan = pressing: stop, cap seated ...
   push_min_m: 0.045                # ... but before this much push it is the cap hitting the nib: both arms stop, held
+  # 2026-12-29: HEAL pushed sideways = pen and cap rub. At about 1 mm Franka's cartesian_reflex ended the whole launch, so the push
+  # ends before: from side_done_m on the cap counts as on, earlier both arms stop and hold. side_stop_m: 0 = switched off.
+  side_stop_m: 0.0007
+  side_late: [0.045, 0.0008]       # between this travel and side_done_m (slow part) this much is allowed, to get there
+  side_done_m: 0.050
   max_lag_m: 0.03                  # any other move: this far behind its plan = blocked: both arms stop
+
+# PAUSE for something new in the work area (watch.py, 2026-12-28): 'fast --watch', or 'pick_assemble watch' to try it without
+# moving. NOT A SAFETY DEVICE: up to ~1.5 s until the arms stand still, and the camera does not see everything.
+watch:
+  enabled: false                   # true: in every 'fast' run, without --watch
+  up_m: 0.08                       # this much closer to the camera than the empty scene = something new
+  margin_m: 0.08                   # this far around the arms nothing is looked for (cables, delay of the picture)
+  pen_margin_m: 0.04               # the same around Franka's hand with its pen, and HEAL's with its cap
+  max_speed: 0.3                   # 'fast --watch' refuses a higher --speed: the pen travels ~20 cm until it stands still
+  resume: ask                      # ask: go on only after the operator looked and pressed Enter. auto: by themselves
+  min_area_px: 150                 # smaller spots are noise (half resolution); in two pictures in a row = pause
+  big_area_px: 600                 # this large: pause at the first picture
+  clear_s: 3.0                     # not seen for this long: ask the operator (resume)
+  stale_s: 1.0                     # no picture or no joint angles for this long = pause
+  box: {x: [-1.10, 0.15], y: [-0.05, 0.75], z: [0.38, 1.05]}      # where to look (world)
+
+# OBSTACLES SEEN BY THE CAMERA before every 'fast' run (obstacles.py, 2026-12-28); they go to the checks and to cuRobo below.
+camera_obstacles:
+  enabled: true
+  min_z_m: 0.43                    # only what is higher than this (tray rims: up to 0.40, table: 0.30)
+  table_z_m: 0.30                  # every obstacle is taken as standing on the table
+  margin_m: 0.010                  # made this much larger on all sides
+  arm_margin_m: 0.05               # nothing is looked for this close to an arm
+  min_area_px: 60                  # smaller spots are noise (half resolution, about 3 x 3 mm each)
+  area: {x: [-1.15, 0.20], y: [0.05, 0.90]}      # where to look; a thing that leaves the picture is continued to this edge
+
+  # Spots where nothing is an obstacle. The arms do NOT avoid what stands there: only for things clear of all their ways.
+  ignore:
+    - {name: black pen cup (decoration), x: [-0.32, -0.06], y: [0.61, 0.90]}     # 2026-12-28; HEAL passes 3 cm from it
+    - {name: black pen cup (decoration), x: [-0.06, 0.20], y: [0.64, 0.90]}      # where it stands since 23:55
+  # With 'fast --look' (two cameras, before every pick):
+  arm_margin2_m: 0.07              # cam2: nothing is looked for this close to an arm (its pose is known less well)
+  min_z2_m: 0.45                   # cam2: only what is higher than this
+
+# SECOND CAMERA (2026-12-28), from the side, for 'fast --look'. Its pose comes from tools/tune_cam2.py, which starts from the
+# calibration files of 2026-12-28 and fits it to both arms and to what cam1 sees.
+camera2:
+  color_topic: /cam2/cam2/color/image_raw
+  depth_topic: /cam2/cam2/aligned_depth_to_color/image_raw
+  info_topic: /cam2/cam2/color/camera_info
+  depth_frames: 4                  # median of this many
+  pose_file: ~/Saikrishna/pen_ds_assemble_ws/data/cam2_world.json
+  T_franka_cam:                    # cam2_to_franka.yml, T_cam_to_robot: position, quaternion w x y z
+    position: [0.762690930850437, -1.7744073180864057, 0.5800479622948551]
+    quaternion_wxyz: [0.6141044461386994, -0.7579623415425961, -0.1763037611010931, 0.13147548006208165]
+  T_world_cam:                     # cam2_to_heal.yml, T_cam_to_robot (the second start of the fit)
+    position: [0.8987838397310077, 0.8568188535526805, 0.5532990956068864]
+    quaternion_wxyz: [0.3214047823370378, -0.3841143468967458, -0.6691513635873938, 0.5489914270806964]
 
 # OBSTACLES (2026-12-26): every path of a 'fast' run is checked against them, and where one is in the way of a free move
 # cuRobo plans around it (detour.py). With no obstacles and use: blocked nothing changes and no server is needed.
@@ -485,13 +570,15 @@ curobo:
   # Things in the workspace, as boxes in the world (= HEAL base) frame: size [x, y, z] and centre in m. They have to be
   # entered by hand, the camera does not look for them. Example:
   #  - {name: post, size: [0.04, 0.04, 0.25], xyz: [-0.62, 0.36, 0.43], rpy_deg: [0, 0, 0]}
+  # Since 2026-12-28 the camera measures what stands there before every 'fast' run (camera_obstacles above): leave this empty.
+  # Only for things the camera cannot see (black, shiny, thin).
   obstacles: []
   # Table and trays: only a path made by cuRobo is checked against them (the others go into the trays on purpose).
   # ESTIMATED from the part positions and rim heights of 24 December: MEASURE before the first run with an obstacle.
   fixed:
     - {name: board, size: [1.30, 0.60, 0.30], xyz: [-0.45, 0.45, 0.150]}
     - {name: pen tray, size: [0.38, 0.38, 0.085], xyz: [-0.84, 0.42, 0.3425]}
-    - {name: cap tray, size: [0.30, 0.38, 0.085], xyz: [-0.20, 0.405, 0.3425]}
+    - {name: cap tray, size: [0.345, 0.415, 0.10], xyz: [-0.239, 0.440, 0.35]}      # measured 2026-12-28 21:27
     - {name: drop tray, size: [0.215, 0.104, 0.05], xyz: [-0.523, 0.402, 0.325], rpy_deg: [0, 0, 6.4]}
   clearance_m: 0.015               # to an obstacle, whole path, held pen / cap included
   fixed_clearance_m: 0.008

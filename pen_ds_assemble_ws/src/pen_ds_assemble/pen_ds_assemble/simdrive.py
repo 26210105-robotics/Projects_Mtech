@@ -10,20 +10,34 @@ import queue
 import subprocess
 import threading
 import time
+import xml.etree.ElementTree as ET
 
 import numpy as np
 
 from . import ds_sync, fast
+from .common import franka_description
 from .trajectory import Kin
 
 HEAL_URDF = "~/Debojit_WS/addverb_ws/src/cobot_ros2/addverb_cobot_description/urdf/heal.urdf"
-FR3_XACRO = "~/franka_ros2_ws/src/franka_description/robots/fr3/fr3.urdf.xacro"
+
+
+def heal_urdf(text):
+    """heal.urdf with joint 4 turning the way the running robot's does. The robot publishes heal.urdf.xacro (joint 4 axis
+    0 1 0, checked 2026-12-28 against a recorded pose of the arm); the older heal.urdf next to it says 0 -1 0."""
+    root = ET.fromstring(text)
+    ax = root.find("joint[@name='joint4']/axis")
+    if [float(v) for v in ax.get("xyz").split()] not in ([0.0, -1.0, 0.0], [0.0, 1.0, 0.0]):
+        raise RuntimeError("heal.urdf: joint 4 is not the one this was written for")
+    ax.set("xyz", "0 1 0")
+    return ET.tostring(root, encoding="unicode")
 
 
 def urdfs():
-    return dict(heal=open(os.path.expanduser(HEAL_URDF)).read(),
-                franka=subprocess.run(["xacro", os.path.expanduser(FR3_XACRO), "hand:=true"], capture_output=True,
-                                      text=True, check=True).stdout)
+    f = os.path.join(franka_description(), "robots", "fr3", "fr3.urdf.xacro")
+    r = subprocess.run(["xacro", f, "hand:=true"], capture_output=True, text=True)
+    if r.returncode:
+        raise RuntimeError(f"xacro {f}: {r.stderr.strip()}")
+    return dict(heal=heal_urdf(open(os.path.expanduser(HEAL_URDF)).read()), franka=r.stdout)
 
 
 def kins(cfg, urdf=None):
@@ -171,6 +185,8 @@ def simulate(pl, first, n, next_plan, heal_limit, **sim):
     stop = threading.Event()
     ev = {k: [threading.Event() for _ in range(n)] for k in fast.EVENTS}
     ev.update(go=threading.Event(), heal_home=threading.Event(), replans=Array("i", 2 * n))
+    if sim.get("watch") is not None:                            # object with held(t) -> bool: pause
+        ev["watch"] = sim["watch"]
     for w in arms.keys() | {"franka", "heal"}:
         ev["closed_" + w] = [threading.Event() for _ in range(n)]
     for e in ev["push"]:
@@ -187,7 +203,11 @@ def simulate(pl, first, n, next_plan, heal_limit, **sim):
 
     def on(m):
         msgs.append((clock.t, m))
-        if m[0] == "pushing":
+        if sim.get("stand") and m[0] == "cycle":                # --look: planned with both arms standing
+            give(m[1] + 1, next_plan(m[1] + 1) if m[1] + 1 < n else next_plan(n))
+        if m[0] == "pushing" and sim.get("stand"):
+            times.setdefault("pushing", {})[m[1]] = clock.t
+        elif m[0] == "pushing":
             times.setdefault("pushing", {})[m[1]] = clock.t
             give(m[1] + 1, next_plan(m[1] + 1) if m[1] + 1 < n else next_plan(n))
         elif m[0] == "cycle":

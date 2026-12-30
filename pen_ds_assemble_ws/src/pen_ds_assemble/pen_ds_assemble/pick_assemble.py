@@ -542,6 +542,34 @@ class Runner:
                                f"in parallel, meeting by '{fast.sync_mode(self.cfg)}'"))
         if not 0.1 <= speed <= 1.0:
             raise ValueError("--speed must be between 0.1 and 1.0")
+        watching = bool(self.args.watch or (self.cfg.get("watch") or {}).get("enabled"))
+        if watching:
+            from .watch import params
+            wp = params(self.cfg)
+            if speed > float(wp["max_speed"]):
+                raise ValueError(f"with --watch the speed is limited to {wp['max_speed']}: faster, the arms (and the pen) go too "
+                                 "far before they stand still (watch.max_speed)")
+        looking, stops = bool(self.args.look), set(self.args.stop_before or [])
+        if stops and not looking:
+            raise ValueError("--stop-before needs --look: without it nothing is looked for after the stop")
+        if not 0.0 <= float(self.args.look_wait or 0.0) <= 60.0 or (self.args.look_wait and not looking):
+            raise ValueError("--look-wait: 0 to 60 s, only with --look")
+        if stops - set(range(2, n + 1)):
+            raise ValueError(f"--stop-before: numbers from 2 to {n}")
+        if looking:
+            self.cfg["fast"]["park"] = [float(v) for v in self.cfg["fast"]["look_park_m"]]
+            self.cfg["fast"]["plan_wait_s"] = 900.0             # the arms wait while the operator places something
+            two, close2 = (None, lambda: None) if self.args.cam1_only else self._second_camera()       # no cam2, no run
+        try:
+            self._fast(fast, Kin, LastCheck, Tracker, pick_convenient, n, speed, watching, wp if watching else None,
+                       two if looking else None, stops, looking)
+        finally:
+            if looking:
+                close2()
+
+    def _fast(self, fast, Kin, LastCheck, Tracker, pick_convenient, n, speed, watching, wp, two, stops, looking):
+        """two: the second camera's listener with --look, else None (also with --cam1-only)."""
+        from . import obstacles
         self.record_home()
         self.log("== detect")
         self.detect()
@@ -553,7 +581,14 @@ class Runner:
                 a._build_chain()
             kin[w] = Kin(a._chain, a.limits)
         lim = fast.heal_controller_limit()
-        guard = self.obstacle_guard(kin)
+        if looking:
+            self._scene = None
+            seen = self.look_around({w: self.arm(w).joints() for w in kin}, self._seen0[1], self._seen0[2], two, "start")
+            self.cfg["curobo"]["obstacles"] = list(self.cfg["curobo"].get("obstacles") or []) + seen
+        else:
+            self.see_obstacles({w: self.arm(w).joints() for w in kin})
+        guard = self.obstacle_guard(kin, looking)
+        fixed = list(self.cfg["curobo"].get("obstacles") or [])[:-len(seen) or None] if looking else []      # typed in by hand
         pl = fast.Planner(self.cfg, self.calib, self._va_cfg(), kin["franka"], kin["heal"], speed, lim, guard)
         q = {w: self.arm(w).joints() for w in kin}
         pairs, cycles, home = pl.choose_and_plan(self._res, n, pick_convenient, q["franka"], q["heal"],
@@ -573,6 +608,17 @@ class Runner:
                 self.log(f"      (HEAL's open jaws pass over cap(s) {['#%d' % k for k in c.cap['near']]})")
             last = e["dropped"]
         self.log(f"   planned total with both arms home again: {total:.0f} s")
+        if watching:
+            self.log("   both arms pause while something new is in the work area. NOT a safety device: hand on the E-stop")
+
+        def resume():
+            return not ask_operator("   PAUSED. Nothing new is seen any more, but the camera cannot see what is close to an arm or "
+                                    "the pen.\n   LOOK: is the way free? Enter = go on, any letter + Enter = stop both arms: ")
+        if looking:
+            cycles[0].seen = list(self.cfg["curobo"]["obstacles"])
+            self.log(f"   --look: before every pick both arms stand still, {'cam1 looks' if two is None else 'both cameras look'} "
+                     "once, and the paths are planned again"
+                     + (f"\n   stop to place an obstacle before assembly {', '.join(map(str, sorted(stops)))}" if stops else ""))
         if self.args.dry_run:
             self.log("   [dry-run] nothing moves")
             return
@@ -596,7 +642,7 @@ class Runner:
         check = bool(self.cfg["fast"]["recheck"].get("enabled", True))
         tr = Tracker(self._seen0[0], self._res, *self._seen0[1:])
         tr.take(cycles[0].pen["id"], cycles[0].cap["id"])
-        cam, close = self._camera_thread() if check else (None, lambda: None)
+        cam, close = self._camera_thread() if check or looking else (None, lambda: None)
         at = [pl.cycle(pl.start(q["franka"], q["heal"], self.transit_z("franka"), self.transit_z("heal")), 0,
                        cycles[0].pen, cycles[0].cap)[1]]
 
@@ -614,15 +660,97 @@ class Runner:
         last = LastCheck(tr, lambda: cam.pair(float(self.cfg["fast"]["recheck"]["pair_dt_s"])), pick_convenient,
                          new_path, self.log) if check and self.cfg["fast"]["last_check"].get("enabled", True) else None
 
+        wait_s, gone_s = float(self.args.look_wait or 0.0), float(self.cfg["fast"].get("look_give_up_s", 120.0))
+
+        def look_now(i, say=True):
+            """Both arms stand where their last paths ended (at): empty hands, nothing moves. (picture, (obstacles, middles))."""
+            frame = cam.frames(int(self.cfg["fast"]["recheck"]["depth_frames"]), 10.0)              # no picture, no next move
+            seen = fixed + self.look_around(dict(franka=at[0][0], heal=at[0][1]), frame[1], frame[2], two,
+                                            f"before {i + 1}" if i < n else "before home", say)
+            return frame, (seen, obstacles.middles(self._scene.things))
+
+        def unchanged(old, new):
+            """Paths planned with what the look 'old' found are still good after the look 'new' (the last one). Both:
+            (boxes, middles)."""
+            return (obstacles.same(old[0], new[0]) and not obstacles.moved(old[1], new[1])
+                    and obstacles.covered(old[0], self._scene.things))
+
+        def look_until_still(i, t_end):
+            """Looks until two pictures in a row show the same: nobody's hand is in there any more."""
+            t0, told, old = time.monotonic(), False, None
+            while True:
+                frame, seen = look_now(i, False)
+                if old is not None and time.monotonic() >= t_end and unchanged(old, seen):
+                    break
+                old = seen
+                if time.monotonic() - max(t0, t_end) > gone_s:
+                    raise RuntimeError(f"the table did not come to rest for {gone_s:.0f} s: both arms stay where they are")
+                if not told and time.monotonic() > max(t0, t_end) + 4.0:
+                    told = True
+                    self.log("   [cameras] something still moves on the table: both arms wait")
+            guard.now(seen[0])
+            self.say_obstacles(seen[0], f"before {i + 1}" if i < n else "before home")
+            return frame, seen
+
         def next_plan(i):
-            if i >= n:
-                return pl.go_home(at[0])
             if last is not None:
                 last.sync()
+            if not looking:
+                return plan_next(i, None, None)
+            t0 = time.monotonic()
+            if wait_s:
+                self.log(f"\a   >>> BOTH ARMS STAND STILL for {wait_s:.0f} s (" + (f"assembly {i + 1} is next)" if i < n else
+                                                                                  "then home)"))
+            t_end, stuck = t0 + wait_s, None
+            while True:
+                frame, seen = look_until_still(i, t_end)
+                was = pl.way, pl.drop_T, pl.last, at[0]
+                try:
+                    c = plan_next(i, frame, seen[0])
+                except NoWay as e:                                # something may be moved out of the way again
+                    stuck = stuck or time.monotonic()
+                    self.log(f"\a   >>> NO FREE WAY past what stands there: both arms wait until it is moved ({e})")
+                    while time.monotonic() - stuck < gone_s:
+                        if not unchanged(seen, look_now(i, False)[1]):
+                            break
+                    else:
+                        raise RuntimeError(f"no free way for {gone_s:.0f} s: both arms stay where they are") from None
+                    pl.way, pl.drop_T, pl.last, at[0] = was
+                    continue
+                if unchanged(seen, look_now(i, False)[1]):   # nothing changed while the paths were planned
+                    break
+                self.log("   [cameras] the table changed meanwhile: planning again")
+                pl.way, pl.drop_T, pl.last, at[0] = was
+            if isinstance(c, fast.Cycle):
+                tr.take(c.pen["id"], c.cap["id"])
+            if wait_s:
+                self.log("\a\a   >>> THE ARMS MOVE: hands off the table")
+            return c
+
+        class NoWay(RuntimeError):
+            pass
+
+        def plan_next(i, frame, seen):
+            """The next assembly, or the ways home. seen: with --look the obstacles (the parts are then booked by next_plan)."""
             t1 = time.monotonic()
+
+            def go_home():
+                try:
+                    return pl.go_home(at[0])
+                except RuntimeError as e:
+                    if seen:
+                        raise NoWay(str(e)) from None
+                    raise
+            if i >= n:
+                try:
+                    return go_home()
+                finally:
+                    if guard is not None:
+                        guard.say(self.log)
             if check:
                 try:
-                    lines = tr.update(*cam.frames(int(self.cfg["fast"]["recheck"]["depth_frames"]), 4.0)[:2])
+                    frame = frame or cam.frames(int(self.cfg["fast"]["recheck"]["depth_frames"]), 4.0)
+                    lines = tr.update(*frame[:2])
                     left = [p for p in tr.parts()["parts"] if p.get("in_roi") and p["label"] in ("housing", "cap")]
                     self.log(f"   [camera] {sum(not p.get('unseen') for p in left)} of {len(left)} parts seen this cycle, "
                              + ("; ".join(lines) or "none moved"))
@@ -631,31 +759,164 @@ class Runner:
             try:
                 c, at[0] = pl.next_cycle(tr.parts(), at[0], i, pick_convenient, self.log)
             except RuntimeError as e:
+                if seen:
+                    raise NoWay(str(e)) from None
                 self.log(f"   no further assembly, both arms go home: {e}")
-                return pl.go_home(at[0])
-            tr.take(c.pen["id"], c.cap["id"])
+                return go_home()
+            if looking:
+                c.seen = seen
+                guard.say(self.log)
+            else:
+                tr.take(c.pen["id"], c.cap["id"])
             per[i] = dict(detect=dict(det0, pen=c.pen, cap=c.cap))
             self.log(f"   [plan] assembly {i + 1}: pen #{c.pen['id']} + cap #{c.cap['id']}   "
-                     f"({time.monotonic() - t1:.1f} s, during the push)")
+                     f"({time.monotonic() - t1:.1f} s, {'both arms standing' if looking else 'during the push'})"
+                     + ("   HEAL lifts its cap when Franka is past the obstacle" if c.hold else ""))
             return c
+
+        def place(i):
+            if i + 1 not in stops:
+                return True
+            return not ask_operator(f"   BOTH ARMS STAND STILL before assembly {i + 1} (they are still switched on: hand on the "
+                                    "E-stop).\n   Place the obstacle, step back out of the cameras' view, then Enter = look and go "
+                                    "on, any letter + Enter = stop: ")
         try:
             s, done = fast.execute(self.cfg, cycles[0], n, next_plan, lim, on_state, self.log,
                                    ask if self.args.pause else None, early_look if check else None, last,
-                                   (self.calib, self._va_cfg(), speed, dict(pl.z), guard))
+                                   (self.calib, self._va_cfg(), speed, dict(pl.z), guard), watcher=watching,
+                                   resume=resume if watching and wp["resume"] != "auto" else None,
+                                   stand=looking, place=place if stops else None)
         finally:
             close()
         self.log(f"   {done} of {n} assemblies in {s:.0f} s, both arms home")
 
-    def obstacle_guard(self, kin):
-        """detour.Guard for the obstacles of the config, or None when there is nothing to check."""
+    def watch(self):
+        """Tries the watcher alone: prints when the arms would pause and when they would go on. Moves nothing."""
+        import multiprocessing as mp
+        import queue
+        import signal
+        from . import watch as wa
+        ctx = mp.get_context("spawn")
+        stop, q = ctx.Event(), ctx.Queue()
+        p = ctx.Process(target=wa.child, args=(self.cfg, wa.Hold(ctx), stop, q), daemon=True)
+        old = signal.signal(signal.SIGINT, lambda *_: stop.set())
+        self.log("== watch: nothing moves. Ctrl-C ends it")
+        p.start()
+        try:
+            while p.is_alive() or not q.empty():
+                try:
+                    m = q.get(timeout=0.2)
+                except queue.Empty:
+                    continue
+                if m[0] == "log":
+                    self.log("   " + m[1])
+                elif m[0] == "watch_error":
+                    raise RuntimeError(m[1])
+        finally:
+            stop.set()
+            p.join(timeout=3.0)
+            signal.signal(signal.SIGINT, old)
+
+    def see_obstacles(self, joints):
+        """What stands on the table now, measured with the camera; for this run it is added to curobo.obstacles."""
+        import cv2
+        from . import obstacles
+        p = obstacles.params(self.cfg)
+        if not p["enabled"]:
+            self.log("== obstacles: the camera does NOT look for them (camera_obstacles.enabled: false)")
+            return
+        det, depth, K, T_lo = self._seen0
+        seen, pic = obstacles.look(self.cfg, det.calib, depth, K, T_lo, joints)
+        path = os.path.join(self._res["out_dir"], "obstacles.png")
+        cv2.imwrite(path, pic)
+        self.log(f"== camera: {len(seen) or 'no'} obstacle{'' if len(seen) == 1 else 's'} higher than {p['min_z_m']} m   ({path})")
+        for b in seen:
+            self.log(f"   {b['name']}: {b['size'][0] * 100:.0f} x {b['size'][1] * 100:.0f} cm, turned {b['rpy_deg'][2]:.0f} deg, "
+                     f"centre x {b['xyz'][0]:+.2f} y {b['xyz'][1]:+.2f}, top at z {b['xyz'][2] + b['size'][2] / 2:.2f} m")
+        if seen and not self.cfg["curobo"].get("enabled", False):
+            raise RuntimeError("there is an obstacle, but curobo.enabled is false: the ways would not be checked")
+        self.cfg["curobo"]["obstacles"] = list(self.cfg["curobo"].get("obstacles") or []) + seen
+
+    def look_around(self, joints, depth, K, two, name, say=True):
+        """Both cameras, once (two None: only cam1). joints: where both arms stand. depth, K: cam1's newest picture. Returns the
+        obstacles (boxes)."""
+        import cv2
+        from . import cam2, obstacles
+        p, det, T_lo = obstacles.params(self.cfg), self._seen0[0], self._seen0[3]
+        if self._scene is None:
+            self._scene, self._looks = obstacles.Scene(p), 0
+            self._T2 = None if two is None else cam2.pose(self.cfg)
+        one = obstacles.View(p, depth, K, det.calib.T_heal_camlink @ T_lo,
+                             obstacles.arms(self.cfg, det.calib, joints, float(p["arm_margin_m"])))
+        sec = None
+        if two is not None:
+            _, d2, K2 = two.frames(int(self.cfg["camera2"].get("depth_frames", 4)), 10.0)
+            sec = obstacles.View(p, d2, K2, self._T2, obstacles.arms(self.cfg, det.calib, joints, float(p["arm_margin2_m"])))
+        seen, a, b = self._scene.look(one, sec)
+        path = os.path.join(self._res["out_dir"] if getattr(self, "_res", None) else data_dir(self.cfg, "looks"),
+                            f"look_{self._looks:02d}.png")
+        self._looks += 1
+        cv2.imwrite(path, a if b is None else np.hstack([a, cv2.resize(b, (round(b.shape[1] * a.shape[0] / b.shape[0]), a.shape[0]))]))
+        self._look_file = path
+        if say:
+            self.say_obstacles(seen, name)
+        return seen
+
+    def say_obstacles(self, seen, name):
+        from . import obstacles
+        self.log(f"   [cameras] look {name}: {len(seen) or 'no'} obstacle{'' if len(seen) == 1 else 's'}   ({self._look_file})")
+        for a in obstacles.params(self.cfg).get("ignore") or []:
+            self.log(f"      not looked at, and NOT avoided: {a.get('name', 'a spot')} at x {a['x'][0]:+.2f} to {a['x'][1]:+.2f}, "
+                     f"y {a['y'][0]:+.2f} to {a['y'][1]:+.2f}")
+        for o in seen:
+            self.log(f"      {o['name']}: {o['size'][0] * 100:.0f} x {o['size'][1] * 100:.0f} cm, turned {o['rpy_deg'][2]:.0f} deg, "
+                     f"centre x {o['xyz'][0]:+.2f} y {o['xyz'][1]:+.2f}, top at z {o['xyz'][2] + o['size'][2] / 2:.2f} m")
+
+    def _second_camera(self):
+        """(listener of cam2, function that ends it), once it delivers."""
+        from . import cam2
+        cam2.pose(self.cfg)                                                   # fitted?
+        two, close = self._camera_thread(cam2.config(self.cfg), "pen_camera2_run")
+        try:
+            two.frames(2, 10.0)
+        except RuntimeError as e:
+            close()
+            raise RuntimeError(f"cam2 does not deliver on {self.cfg['camera2']['depth_topic']}: {e}") from None
+        return two, close
+
+    def look(self):
+        """What both cameras take for an obstacle now, with the arms where they are. Moves nothing."""
+        two, close = (None, lambda: None) if self.args.cam1_only else self._second_camera()
+        cam, close1 = self._camera_thread()
+        try:
+            from .vision_io import PenDetector, lookup_camlink_to_optical
+            tfn = rclpy.create_node("pen_ds_assemble_tf")
+            try:
+                T_lo = lookup_camlink_to_optical(tfn, self.cfg)
+            finally:
+                tfn.destroy_node()
+            self._scene, self._res = None, None
+            _, depth, K = cam.frames(int(self.cfg["camera"]["depth_frames"]))
+            self._seen0 = (PenDetector(self.cfg), depth, K, T_lo)
+            self.look_around({w: self.arm(w).joints() for w in ("franka", "heal")}, depth, K, two, "now")
+        finally:
+            close()
+            close1()
+
+    def obstacle_guard(self, kin, always=False):
+        """detour.Guard for the obstacles of the config, or None when there is nothing to check. always: --look, they may still
+        come, so cuRobo has to be there from the start."""
         import numpy as np
         from . import detour, simdrive
-        g = detour.Guard.make(self.cfg, simdrive.urdfs, self.calib.franka_base_in_world())
+        g = detour.Guard.make(self.cfg, simdrive.urdfs, self.calib.franka_base_in_world(), always=always)
+        if g is None and always:
+            raise RuntimeError("--look needs curobo.enabled: true")
         if g is None:
             return None
         for w, k in g.arms.kin.items():                        # the shapes come from the URDF files: same arm as the live one?
             q = np.asarray(self.cfg[w]["home_joints"], float)
-            if np.abs(k.fk(q) - kin[w].fk(q)).max() > 1e-3:
+            # not only at home: HEAL's home is all zeros, where a joint that turns the wrong way does not show
+            if max(np.abs(k.fk(p) - kin[w].fk(p)).max() for p in (q, *(q + 0.3 * e for e in np.eye(len(q))))) > 1e-3:
                 raise RuntimeError(f"{w}: the URDF file used for collision checks is not the arm that is running")
         try:
             h = g.client.ask(op="hello")
@@ -663,21 +924,26 @@ class Runner:
                 raise RuntimeError(f"the planner server is '{h.get('engine')}', not cuRobo: not for the robots")
             self.log(f"== obstacles: {[n for n, _, _ in g.obstacles]}, cuRobo {h.get('version')} on {h.get('gpu')}")
         except detour.Blocked as e:
+            if always:
+                raise RuntimeError(f"--look needs the cuRobo server, start it first (controllers off): {e}") from None
             self.log(f"== obstacles: {[n for n, _, _ in g.obstacles]}. {e}: a path that is blocked will be REFUSED")
         return g
 
-    def _camera_thread(self):
+    def _camera_thread(self, cfg=None, name="pen_camera_run"):
         """(CameraListener kept up to date by its own thread, function that ends it)."""
         import threading
         from rclpy.executors import SingleThreadedExecutor
-        from .vision_io import CameraListener
-        cam, ex, run = CameraListener(self.cfg, "pen_camera_run"), SingleThreadedExecutor(), threading.Event()
+        from .vision_io import CameraListener, DepthOnCall
+        cam = CameraListener(self.cfg, name) if cfg is None else DepthOnCall(cfg, name)            # cfg: of cam2
+        ex, run = SingleThreadedExecutor(), threading.Event()
         ex.add_node(cam)
         run.set()
 
         def spin():
             while run.is_set():
                 ex.spin_once(timeout_sec=0.05)
+                if cfg is not None:
+                    cam.tick()
         th = threading.Thread(target=spin, daemon=True)
         th.start()
 
@@ -820,6 +1086,16 @@ class Runner:
             self.fast()
             self.log("done.")
             return
+        if "watch" in steps:
+            if len(steps) > 1:
+                raise ValueError("'watch' runs on its own ('fast --watch' uses it in a run)")
+            self.watch()
+            return
+        if "look" in steps:
+            if len(steps) > 1:
+                raise ValueError("'look' runs on its own ('fast --look' uses it in a run)")
+            self.look()
+            return
         if "fast" in steps:
             raise ValueError("'fast' runs on its own")
         if "both" in steps:
@@ -834,7 +1110,7 @@ class Runner:
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("step", nargs="+", choices=STEPS + ["all", "both", "jog_franka", "jog_heal", "touch_franka",
-                                                       "home_franka", "home_heal", "fast"])
+                                                       "home_franka", "home_heal", "fast", "watch", "look"])
     ap.add_argument("--dry-run", action="store_true", help="plan and print only, never move")
     ap.add_argument("--yes", action="store_true", help="do not ask before each move")
     ap.add_argument("--config", default=None)
@@ -843,6 +1119,15 @@ def main(argv=None):
     ap.add_argument("--speed", type=float, default=1.0, help="with 'fast': 0.1 .. 1.0 of the planned speed (the push "
                                                                 "keeps its own)")
     ap.add_argument("--pause", action="store_true", help="with 'fast': ask before each push")
+    ap.add_argument("--watch", action="store_true", help="with 'fast': both arms pause while the camera sees something new "
+                    "that is not an arm (watch.py; NOT a safety device)")
+    ap.add_argument("--look", action="store_true", help="with 'fast': before every pick both arms stand still, both cameras look "
+                    "for obstacles, and the paths are planned again")
+    ap.add_argument("--cam1-only", action="store_true", help="with --look or 'look': without the second camera")
+    ap.add_argument("--look-wait", type=float, default=0.0, metavar="S", help="with --look: both arms stand still at least this "
+                    "long before every look, so that something can be placed without a prompt")
+    ap.add_argument("--stop-before", type=int, nargs="+", metavar="N", help="with --look: wait for Enter before assembly N, to "
+                    "place an obstacle")
     ap.add_argument("--sync", choices=["ds", "events"], default=None, help="with 'fast': how the arms meet (default: "
                                                                           "fast.sync in the config)")
     ap.add_argument("--turns", action="store_true", help="with 'fast': one arm at a time, for comparison")

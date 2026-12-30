@@ -84,6 +84,9 @@ class Cycle:
     heal_info: dict = field(default_factory=dict)
     before: tuple | None = None                     # detour.Guard.note() of the assembly before this one
     p_pre: np.ndarray | None = None                 # HEAL's position at 'pre' (world): the push is measured from here
+    way: list | None = None                         # the one of fast.drop_ways it was planned with
+    hold: bool = False                              # HEAL lifts its cap only when Franka is around the obstacle, at 'stage'
+    seen: list | None = None                        # --look: the obstacles it was planned with (boxes as in curobo.obstacles)
 
 
 class NoPart(RuntimeError):
@@ -124,9 +127,14 @@ def sync_mode(cfg) -> str:
     return m
 
 
+USUAL = [[0.0, 0.0, 0.0], [0.0, 0.0]]                           # drop_ways: nothing moved, turned or gone around
+
+
 class Planner:
     def __init__(self, cfg, calib, va_cfg, kin_franka: Kin, kin_heal: Kin, speed=1.0, heal_limit=HEAL_DEFAULT_LIMIT,
                  guard=None):
+        self.drop_T = None                                     # where Franka last lets go of a pen (world)
+        self.way = USUAL                                       # the one of _ways() in use
         self.guard, self.last = guard, None                    # guard: detour.Guard, None = paths are not changed
         self.cfg, self.f, self.calib, self.va = cfg, cfg["fast"], calib, va_cfg
         self.kin = dict(franka=kin_franka, heal=kin_heal)
@@ -158,6 +166,29 @@ class Planner:
         """Up to z, across at z: no way over a tray rim lower than that."""
         return [Way(k, T, r) for k, T in plan.transit(T_from, T_to, z)]
 
+    def _aside(self, T):
+        """From the drop: up, then aside (drop_ways), before Franka turns to where it goes next. [] = not wanted."""
+        v = self.way[1]
+        if not np.any(v) or self.drop_T is None or np.linalg.norm(T[:3, 3] - self.drop_T[:3, 3]) > 0.02:
+            return []
+        up = _up(T, 0.05)
+        return [Way("clear", up, 0.02), Way("aside", _shift(up, np.array([v[0], v[1], 0.0])), 0.04)]
+
+    def _ways(self):
+        """fast.drop_ways: other places in the drop tray and ways off it, for an obstacle near it. Without one: the usual."""
+        return [USUAL] if self.guard is None or not self.guard.obstacles else self.f.get("drop_ways") or [USUAL]
+
+    def _drop_at(self, T, y):
+        """Franka's usual drop pose moved and turned about the pen's middle as self.way says. y: drop_spread_y_m."""
+        dx, dy, deg, dz = (float(v) for v in [*self.way[0], 0.0][:4])                 # the height may be left out
+        c, a = np.asarray(self.cfg["assembly"]["drop"]["pen_center_world"], float), np.radians(deg)
+        R = np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1.0]])
+        out = np.array(T, float)
+        out[:3, :3] = R @ out[:3, :3]
+        # beside an obstacle there is no room to spread the pens: they fall on one another
+        out[:3, 3] = R @ (out[:3, 3] - c) + c + [dx, dy + (y if self.way[0] == USUAL[0] else 0.0), dz]
+        return out
+
     def choose_and_plan(self, res, n, pick_part, q_franka, q_heal, z_franka, z_heal, log=lambda s: None):
         """Pairs and their paths, chosen cycle by cycle as in the run: a part that cannot be reached from where the arm is
         now (HEAL's first pick starts at home) is tried again in the next cycle."""
@@ -180,7 +211,23 @@ class Planner:
         return np.asarray(q_franka, float), np.asarray(q_heal, float), None
 
     def cycle(self, at, i, pen, cap):
-        """Assembly i starting where the last one ended (at). Returns (Cycle, where it ends)."""
+        """Assembly i starting where the last one ended (at). Returns (Cycle, where it ends). With an obstacle: with the first
+        of drop_ways after which Franka can also get home."""
+        ways, was, why = self._ways(), (self.way, self.drop_T, self.last), None
+        for w in ways:
+            self.way, self.drop_T, self.last = [w[0], was[0][1]], was[1], was[2]        # off the last drop: as was found for it
+            try:
+                c, end = self._cycle(at, i, pen, cap)
+                self.way = c.way = w
+                if len(ways) > 1:
+                    self.go_home(end)
+                return c, end
+            except (PartError, ValueError, RuntimeError) as e:
+                why = why or (e if isinstance(e, PartError) else PartError(pen, e))
+        self.way, self.drop_T, self.last = was
+        raise why
+
+    def _cycle(self, at, i, pen, cap):
         d = plan.unit(np.asarray(self.cfg["assembly"]["taught"]["push_dir_world"], float))
         c, part = Cycle(pen, cap), pen
         try:
@@ -203,6 +250,8 @@ class Planner:
         Returns (Cycle, that arm's joints at the end, HEAL's way off the capped pen or None)."""
         d = plan.unit(np.asarray(self.cfg["assembly"]["taught"]["push_dir_world"], float))
         new = Cycle(c.pen, c.cap, dict(c.franka), dict(c.heal), c.franka_info, c.heal_info, c.before)
+        self.way = new.way = c.way or USUAL                     # the drop stays where it was planned
+        new.seen, new.hold = c.seen, c.hold
         if which == "franka":
             new.pen = part
             end = self._plan_franka(new, i, q, self.z["franka"], d)
@@ -229,10 +278,11 @@ class Planner:
     def go_home(self, at):
         home_T = {w: self.world(w, self.home[w]) for w in self.home}
         Tf, off = self.world("franka", at[0]), at[2] or []
+        side = self._aside(Tf)
         Th = off[-1].T if off else self.world("heal", at[1])
         cap_m = self.cfg["heal"].get("cap_joint_limit_margin_rad", 0.1)
         paths = dict(
-            franka=self.traj("franka", at[0], self._rise(Tf, home_T["franka"], self.z["franka"])
+            franka=self.traj("franka", at[0], side + self._rise(side[-1].T if side else Tf, home_T["franka"], self.z["franka"])
                              + [Way("home", home_T["franka"])], "home"),
             heal=self.traj("heal", at[1], off + self._rise(Th, home_T["heal"], self.z["heal"], 0.03)
                            + [Way("home", home_T["heal"])], "home", margin=cap_m))
@@ -256,7 +306,8 @@ class Planner:
         pres = plan.franka_present(info["nib_in_tcp_m"], info["axis_in_tcp"], self.cfg)["present"]
         stage = _shift(pres, d * float(f["stage_back_m"]))
         c.franka_info = info
-        c.franka["pick"] = self.traj("franka", qf, self._rise(Tf, grasp, z_franka) + [
+        side = self._aside(Tf) if i else []
+        c.franka["pick"] = self.traj("franka", qf, side + self._rise(side[-1].T if side else Tf, grasp, z_franka) + [
             Way("above", _up(grasp, touch)), Way("grasp", grasp, v=tv)], f"pick {i + 1}")
         lift = [Way("off", _up(grasp, 0.02), 0.01, 2 * tv), Way("lift", _up(grasp, 0.14), lift_r)]
         slide = Way("present", pres, v=float(f["slide_v"]))
@@ -271,10 +322,17 @@ class Planner:
         L = float(pen.get("length_mm") or 134.0) / 1000.0
         drop = plan.franka_drop(info["nib_in_tcp_m"], info["axis_in_tcp"], L, self.cfg)
         ys = f.get("drop_spread_y_m") or [0.0]
-        drop = _shift(drop, [0.0, float(ys[i % len(ys)]), 0.0])
+        drop = self._drop_at(drop, float(ys[i % len(ys)]))
         c.franka["drop"] = self.traj("franka", q_pres, [
             Way("apart", _shift(pres, d * float(f["back_off_m"])), 0.03), Way("drop", drop)], f"drop {i + 1}")
-        return c.franka["drop"].q[-1]
+        self.drop_T = drop
+        if not f.get("park"):
+            return c.franka["drop"].q[-1]
+        # --look: up and back from where obstacles are put, before the cameras look and the next path starts
+        up = _up(drop, float(f["park"][2]))
+        c.franka["park"] = self.traj("franka", c.franka["drop"].q[-1], [
+            Way("up", up, 0.02), Way("park", _shift(up, np.array([f["park"][0], f["park"][1], 0.0])))], f"step back {i + 1}")
+        return c.franka["park"].q[-1]
 
     def _plan_heal(self, c, i, qh, z_heal, d, part_of, again=False):
         """HEAL's paths of cycle i; returns (its joints after the push, its way off the capped pen). again: it stopped on
@@ -347,6 +405,8 @@ def estimate(cycles, go_home, cfg, grip=None):
         out.append(dict(franka_ready=f_stage, heal_clear=clear, heal_pre=pre, present=present, push=push,
                         released=released, dropped=dropped))
         tf, th, t = dropped, released, dropped
+        if "park" in F:                                         # --look: both arms wait for the pictures and the new plan
+            tf = th = t = dropped + F["park"].T + s + float(cfg["fast"].get("look_s", 3.0))
     if turns:
         return out, t + go_home["heal"].T + go_home["franka"].T
     return out, max(tf + go_home["franka"].T, th + go_home["heal"].T)
@@ -366,6 +426,36 @@ def resistance(ref, tip, d, thr=0.0015, base_n=30, hold=5):
     over = lag - np.median(lag[:base_n]) > thr
     run = np.convolve(over[base_n:], np.ones(hold), "valid") >= hold
     return int(np.argmax(run)) + base_n if run.any() else None
+
+
+class SideLoad:
+    """Ends a push while HEAL's tip is only a little beside its line. 2026-12-29: in 10 of the 11 pushes that broke off it had been
+    pushed 0.9 to 1.1 mm sideways, twice seen together with Franka's cartesian_reflex, which ends the whole launch.
+    side(tip) -> None: go on; 'seated': far enough on, open; 'blocked': too early, both arms stop. The offset on the free
+    part, before the cap can touch, is not counted. Two readings in a row, so that one bad one does not end a push."""
+
+    def __init__(self, f, origin, d):
+        self.o, self.d = np.asarray(origin, float), np.asarray(d, float)
+        self.stop_m, self.done_m = float(f["side_stop_m"]), float(f["side_done_m"])
+        self.late_from, self.late_m = (float(v) for v in f["side_late"])
+        self.free, self.base, self.n, self.at, self.side = float(f["push_free_m"]) + 0.003, [], 0, 0.0, 0.0
+
+    def __call__(self, tip):
+        v = np.asarray(tip, float) - self.o
+        self.at = float(v @ self.d)
+        s = (v - self.at * self.d)[:2]
+        if self.at < self.free:
+            self.base.append(s)
+            return None
+        self.side = float(np.linalg.norm(s - (np.median(self.base, axis=0) if self.base else 0.0)))
+        limit = self.late_m if self.late_from <= self.at < self.done_m else self.stop_m
+        self.n = self.n + 1 if self.side > limit else 0
+        return None if self.n < 2 else "seated" if self.at >= self.done_m else "blocked"
+
+
+def side_load(f, origin, d):
+    """SideLoad, or None when fast.side_stop_m is missing or 0 (switched off)."""
+    return SideLoad(f, origin, d) if float(f.get("side_stop_m") or 0.0) > 0 else None
 
 
 def save_push(cfg, name, rows, how, folder=None, origin=None):
@@ -407,6 +497,15 @@ class Drive:
 
     board, planner, fix, cycle, after, eta, tk = None, None, None, -1, None, 0.0, None
     syncs = ()
+    hold = None        # watch.Hold: something is in the work area, stand still
+
+    def held(self):
+        return self.hold is not None and self.hold.held(self.now())
+
+    def _still(self, t0, t1):
+        """For timeouts: the time spent in a pause does not count. Returns (t0, now)."""
+        now = self.now()
+        return (t0 + now - t1 if self.held() else t0), now
 
     def __init__(self, which, cfg, stop, heal_limit, log):
         import rclpy
@@ -497,17 +596,19 @@ class Drive:
         self.spin_until(self.now() + dt)
 
     def wait(self, ev, what, timeout=90.0):
-        t0 = self.now()
+        t0 = t1 = self.now()
         while not ev.is_set():
             self.spin()
+            t0, t1 = self._still(t0, t1)
             if self.stop.is_set():
                 raise Stopped(f"{self.which} stopped while waiting for {what}")
             if self.now() - t0 > timeout:
                 raise RuntimeError(f"{self.which}: waited {timeout:.0f} s for {what}")
 
     def next_plan(self, plans, timeout=60.0):
-        t0 = self.now()
+        t0 = t1 = self.now()
         while True:
+            t0, t1 = self._still(t0, t1)
             try:
                 return plans.get_nowait()
             except queue.Empty:
@@ -518,11 +619,12 @@ class Drive:
                 raise RuntimeError(f"{self.which}: no next path after {timeout:.0f} s")
 
     def run(self, tr: Traj, tol=0.001, marks=None, contact=None, interrupt=None, sync=None, contact_from=None,
-            origin=None):
+            origin=None, side=None):
         """Follow tr and settle within tol (m) of its end. marks: {time: function called then}. contact: this far
         behind the plan ends the move ('contact') instead of being an error. interrupt(t): asked every step, True brakes
         the arm where it is ('interrupted'). sync: paces the move (ds_sync). contact_from: contact counts from this mark
-        on. origin: zero of the recorded push. Returns 'reached', 'contact' or 'interrupted'."""
+        on. origin: zero of the recorded push. side: SideLoad, ends a push ('side') before the sideways load gets too high.
+        Returns 'reached', 'contact', 'side' or 'interrupted'."""
         if np.abs(self.q - tr.q[0]).max() > 0.05:
             raise RuntimeError(f"{tr.name}: the arm is not where this move starts (off by "
                                f"{np.degrees(np.abs(self.q - tr.q[0]).max()):.1f} deg)")
@@ -534,7 +636,10 @@ class Drive:
             tk = ds_sync.PhaseTracker(tr, *lim, lag, sync, self.kin.jac, ki_end=ki, ramp=sync.p["ramp_per_s"])
         self.tk, s_contact = tk, tr.marks[contact_from] if contact_from else 0.0
         todo = sorted((marks or {}).items(), key=lambda m: m[0])
-        t0 = nxt = self.now()
+        t0 = nxt = last = self.now()
+        ahead = 0.0                                            # time in the plan; stands still during a pause
+        if self.held():
+            tk.pace = tk.rate = 0.0
         how, why, held, rec = "reached", None, 0, []
         self.idle = False
         try:
@@ -543,7 +648,16 @@ class Drive:
                 self.spin_until(nxt)
                 now = self.now()
                 nxt = max(nxt, now - 0.02)
-                t = now - t0
+                if sync is None:
+                    if self.hold is not None:
+                        tk.pace = tk.next_pace(ahead, self.held(), min(now - last, 0.03))
+                        ahead += (now - last) * tk.pace
+                        t = ahead
+                    else:
+                        t = now - t0
+                else:
+                    t, tk.pace = now - t0, 0.0 if self.held() else 1.0
+                last = now
                 if self.stop.is_set():
                     raise Stopped(f"{tr.name}: stopped")
                 if now - self.q_t > 0.2:
@@ -561,6 +675,9 @@ class Drive:
                 off = float(np.linalg.norm(p_ref - p_now))
                 if pressing:
                     rec.append((t, p_ref, p_now))
+                    if side is not None and side(p_now):
+                        how = "side"
+                        break
                 if pressing and off > contact:
                     how = "contact"
                     break
@@ -685,7 +802,7 @@ def work(which, cfg, plans, ev, stop, heal_limit, q, fix=None, again=None, board
         q.put(("log", f"[{which:6s} {(a.now() if a else time.monotonic()) - t0[0]:6.1f}] {s}"))
     try:
         a = (make or Drive)(which, cfg, stop, heal_limit, log)
-        a.fix, a.say = fix, q.put
+        a.fix, a.say, a.hold = fix, q.put, ev.get("watch")
         a.board = None if board is None else ds_sync.Board.__new__(ds_sync.Board)
         if board is not None:
             a.board.a = board
@@ -699,7 +816,9 @@ def work(which, cfg, plans, ev, stop, heal_limit, q, fix=None, again=None, board
         a.grip.open()                                           # Franka: part-closed to 24 mm before it leaves
         turns, done = bool(cfg["fast"].get("turns")), -1
         while True:
-            what, i, c = a.next_plan(plans)
+            what, i, c = a.next_plan(plans, float(cfg["fast"].get("plan_wait_s", 60.0)))
+            if what == "cycle" and c.seen is not None and a.planner.guard is not None:
+                a.planner.guard.now(c.seen)                     # a new path on the way to the pick knows them, too
             if what == "home":
                 if turns and which == "heal" and done >= 0:     # one at a time: HEAL first, Franka stands over the bin
                     a.wait(ev["dropped"][done], "Franka to drop the pen", 700.0)
@@ -740,7 +859,9 @@ def _franka(a, i, c, ev, q):
     if "meet" in c.franka:
         tr = c.franka["meet"]
         T0 = inv_T(a.planner.calib.T_franka_world) @ tr.T_end
-        a.run(tr, tol=0.0008, sync=ds_sync.FrankaMeet(a, i, tr, ev["clear"][i], T0, c.franka_info["nib_in_tcp_m"]))
+        sync = ds_sync.FrankaMeet(a, i, tr, ev["clear"][i], T0, c.franka_info["nib_in_tcp_m"])
+        sync.first = ev["staged"][i] if c.hold else None
+        a.run(tr, tol=0.0008, sync=sync)
     else:
         a.run(c.franka["stage"], tol=0.004)
         ev["staged"][i].set()
@@ -755,6 +876,8 @@ def _franka(a, i, c, ev, q):
     a.after = None
     a.run(c.franka["drop"], tol=0.005)
     a.grip.open()
+    if "park" in c.franka:
+        a.run(c.franka["park"], tol=0.005)
     ev["dropped"][i].set()
     q.put(("cycle", i))
 
@@ -770,6 +893,8 @@ def _heal(a, i, c, ev, q):
     q.put(("state", dict(heal_grasp=c.heal_info), i))
     contact, d = float(a.f["contact_stop_m"]), plan.unit(np.asarray(a.cfg["assembly"]["taught"]["push_dir_world"], float))
 
+    side = side_load(a.f, c.p_pre, d)
+
     def clear():
         ev["clear"][i].set()
         q.put(("clear", i))
@@ -779,8 +904,9 @@ def _heal(a, i, c, ev, q):
             q.put(("pushing", i))
         tr = c.heal["roll"]
         sync = ds_sync.HealRoll(a, i, tr, ev["present"][i], ev["push"][i], c.heal_info["open_end_in_ee_m"], d, opened)
+        sync.first = ev["staged"][i] if c.hold else None
         how = a.run(tr, tol=0.001, marks={tr.marks["approach"]: clear}, contact=contact, sync=sync, contact_from="near",
-                    origin=c.p_pre)
+                    origin=c.p_pre, side=side)
         a.syncs = (*a.syncs, (i, sync))[-20:]
         if sync.log:
             a.log(f"push {i + 1}: nib and cap at most {1000 * max(r[2] for r in sync.log):.2f} mm / "
@@ -794,12 +920,18 @@ def _heal(a, i, c, ev, q):
         q.put(("ready", i))
         a.wait(ev["push"][i], "the go for the push", 600.0)
         q.put(("pushing", i))
-        how = a.run(c.heal["push"], tol=0.001, contact=contact, origin=c.p_pre)
+        how = a.run(c.heal["push"], tol=0.001, contact=contact, origin=c.p_pre, side=side)
     if how == "contact":
         done = float((a.kin.fk(a.q)[:3, 3] - c.p_pre) @ d)
         if done < float(a.f["push_min_m"]):
             raise RuntimeError(f"push {i + 1}: blocked after {done * 1000:.0f} mm - the cap is probably not going "
                                "onto the nib. Nothing released")
+    if how == "side":
+        at = f"HEAL pushed {side.side * 1000:.1f} mm sideways after {side.at * 1000:.0f} mm"
+        if side.at < side.done_m:
+            raise RuntimeError(f"push {i + 1}: {at} - pen and cap rub or are not in line. Stopped before Franka's reflex. "
+                               "Nothing released")
+        a.log(f"push {i + 1}: {at}: ended there, counted as on. LOOK at this cap, it may sit a little less deep")
     a.grip.open()
     q.put(("state", dict(capped=True), i))
     ev["released"][i].set()
@@ -809,8 +941,11 @@ EVENTS = ("clear", "present", "push", "released", "staged", "at_pre", "dropped")
 
 
 def execute(cfg, first, n, next_plan, heal_limit, on_state, log, ask=None, early_look=None,
-            last_check=None, again=None, make=None):
-    """Runs both arms for up to n assemblies. first: Cycle 0. next_plan(i): the Cycle for assembly i, or the paths home
+            last_check=None, again=None, make=None, watcher=False, resume=None, stand=False, place=None):
+    """stand (--look): next_plan(i) is called only when both arms have finished assembly i-1 and stand still with empty hands,
+    instead of during its push. place(i) -> bool: asked before that (None: not); False stops the run.
+    watcher: pause while something that is not an arm is in the work area (watch.py); resume() -> bool: asked
+    before the arms go on after a pause (None: they go on by themselves). Runs both arms for up to n assemblies. first: Cycle 0. next_plan(i): the Cycle for assembly i, or the paths home
     (dict) when there is none; called while assembly i-1 is being pushed. ask(i): before the push of i (--pause).
     early_look(i): called when HEAL has its cap out of the tray. last_check: vision_io.LastCheck, asked over and over until
     both arms are about to touch their part; again: (calib, va_cfg, speed, transit heights) for the new paths. Returns (seconds, assemblies done). Raises when an arm stopped."""
@@ -828,6 +963,12 @@ def execute(cfg, first, n, next_plan, heal_limit, on_state, log, ask=None, early
         for e in ev["push"]:
             e.set()
     plans = {w: ctx.Queue() for w in ("franka", "heal")}
+    eye, ready = None, not watcher
+    if watcher:
+        from . import watch as wa
+        ev["watch"] = wa.Hold(ctx, wa.params(cfg)["stale_s"])
+        ev["watch"].ask = resume is not None
+        eye = ctx.Process(target=wa.child, args=(cfg, ev["watch"], stop, q), name="watch", daemon=True)
     procs = {w: ctx.Process(target=_child, args=(w, cfg, plans[w], ev, stop, heal_limit, q, fix[w], again, board, make),
                             name=w) for w in plans}
 
@@ -841,7 +982,7 @@ def execute(cfg, first, n, next_plan, heal_limit, on_state, log, ask=None, early
         with turn:
             early_look(i)
 
-    def watch(i, c):
+    def parts_watch(i, c):
         """Checks the two parts of assembly i until the arms are about to touch them."""
         last_check.start(c)
         failed = 0
@@ -861,8 +1002,20 @@ def execute(cfg, first, n, next_plan, heal_limit, on_state, log, ask=None, early
         for s in last_check.summary():
             q.put(("log", f"[camera] assembly {i + 1}: {s}"))
 
+    placed = [threading.Event() for _ in range(n + 1)]
+
     def next_one(i):
         try:
+            if stand:
+                while not (ev["dropped"][i - 1].wait(0.05) and ev["released"][i - 1].is_set()):
+                    if stop.is_set():
+                        return
+                time.sleep(0.3)                                # the last of the movement
+                if place is not None:
+                    q.put(("place?", i))
+                    while not placed[i].wait(0.05):
+                        if stop.is_set():
+                            return
             with turn:
                 pass
             try:
@@ -873,14 +1026,14 @@ def execute(cfg, first, n, next_plan, heal_limit, on_state, log, ask=None, early
                 raise
             give(i, c)
             if last_check is not None and isinstance(c, Cycle):
-                watch(i, c)
+                parts_watch(i, c)
         except BaseException as e:  # noqa: BLE001
             stop.set()
             q.put(("error", f"planning assembly {i + 1}: {e}"))
 
     def watch_first():
         try:
-            watch(0, first)
+            parts_watch(0, first)
         except BaseException as e:  # noqa: BLE001
             stop.set()
             q.put(("error", f"assembly 1: {e}"))
@@ -888,6 +1041,8 @@ def execute(cfg, first, n, next_plan, heal_limit, on_state, log, ask=None, early
     errors, up, t0, last, done = [], set(), None, 0.0, 0
     try:
         give(0, first)
+        if eye is not None:                                    # before the arms: it has to see the empty scene
+            eye.start()
         for p in procs.values():
             p.start()
         if last_check is not None:
@@ -898,14 +1053,33 @@ def execute(cfg, first, n, next_plan, heal_limit, on_state, log, ask=None, early
             except queue.Empty:
                 if any(p.exitcode not in (None, 0) for p in procs.values()):
                     stop.set()
+                if eye is not None and eye.exitcode is not None and not stop.is_set():
+                    errors.append("the watcher ended unexpectedly")
+                    stop.set()
                 continue
             if m[0] == "log":
                 log("   " + m[1])
-            elif m[0] == "up":
-                up.add(m[1])
-                if len(up) == 2:
+            elif m[0] in ("up", "watching"):
+                if m[0] == "up":
+                    up.add(m[1])
+                else:
+                    ready = True
+                if len(up) == 2 and ready and t0 is None:
                     t0 = time.monotonic()
                     ev["go"].set()
+            elif m[0] == "place?":
+                if place(m[1]):
+                    placed[m[1]].set()
+                else:
+                    stop.set()
+            elif m[0] == "clear?":
+                if resume():
+                    ev["watch"].yes.set()
+                else:
+                    stop.set()
+            elif m[0] == "watch_error":
+                errors.append(m[1])
+                stop.set()
             elif m[0] == "state":
                 on_state(m[2], m[1])
             elif m[0] == "replanned":
@@ -931,6 +1105,13 @@ def execute(cfg, first, n, next_plan, heal_limit, on_state, log, ask=None, early
         stop.set()
         for p in procs.values():
             p.join(timeout=6.0)
+        for x in (*plans.values(), *fix.values()):              # an arm that ended early leaves unread plans: do not wait
+            if x is not None:
+                x.cancel_join_thread()
+        if eye is not None and eye.pid:
+            eye.join(timeout=3.0)
+            if eye.is_alive():
+                eye.terminate()
         signal.signal(signal.SIGINT, old)
     if errors or any(p.exitcode != 0 for p in procs.values()):
         raise RuntimeError("; ".join(errors) or "an arm's process ended unexpectedly")

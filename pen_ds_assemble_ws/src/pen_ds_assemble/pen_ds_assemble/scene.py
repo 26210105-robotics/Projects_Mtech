@@ -1,6 +1,6 @@
 """Shapes of both arms and distances between them. Links: convex hulls of the robots' collision meshes (a little larger
 than the links). Franka's hand: its mesh. NOT from drawings: HEAL's gripper (no model exists; boxes sized from the config
-and assumed housing 140 x 90 x 130 mm) and both jaw attachments (boxes from the CAD numbers in the config)."""
+the housing is heal.gripper.housing_m) and both jaw attachments (boxes from the CAD numbers in the config)."""
 import os
 import xml.etree.ElementTree as ET
 
@@ -9,8 +9,9 @@ import numpy as np
 import PyKDL as kdl
 import trimesh
 
-PKG = {"package://addverb_cobot_description": "~/Debojit_WS/addverb_ws/src/cobot_ros2/addverb_cobot_description",
-       "package://franka_description": "~/franka_ros2_ws/src/franka_description"}
+from .common import franka_description
+
+PKG = {"package://addverb_cobot_description": "~/Debojit_WS/addverb_ws/src/cobot_ros2/addverb_cobot_description"}
 
 
 def box(size, xyz):
@@ -22,6 +23,8 @@ def box(size, xyz):
 def hull(path):
     for k, v in PKG.items():
         path = path.replace(k, os.path.expanduser(v))
+    if "package://franka_description" in path:
+        path = path.replace("package://franka_description", franka_description())
     h = trimesh.load(path, force="mesh").convex_hull
     pts, tri = hppfcl.StdVec_Vec3f(), hppfcl.StdVec_Triangle()
     for p in h.vertices:
@@ -60,6 +63,7 @@ class Arms:
         att = cfg["franka"]["attachment"]
         self.fj = float(att["jaw_width_m"]), float(att["jaw_thickness_m"]), float(att["touch_tcp_above_surface_m"])
         a = cfg["heal"]["attachment"]
+        self.hg = tuple(float(v) for v in cfg["heal"]["gripper"].get("housing_m") or (0.09, 0.14, 0.13))
         self.hj = float(a["jaw_width_m"]), float(a["jaw_thickness_m"]), float(cfg["heal"].get("tcp_offset_m", 0.2232))
         ax = np.append(np.asarray(a["open_side_in_ee"], float)[:2], 0.0)
         self.Rh = np.eye(4)
@@ -88,7 +92,7 @@ class Arms:
         else:
             wd, th, tip = self.hj
             gap = 0.045 if is_open else 0.005
-            tool = [("gripper", *box((0.09, 0.14, 0.13), (0, 0, -0.065)))]
+            tool = [("gripper", *box(self.hg, (0, 0, -self.hg[2] / 2)))]
             tool += [("jaw", *box((wd, th, tip - 0.13), (0, s * (gap + th / 2), -(tip + 0.13) / 2))) for s in (-1, 1)]
             tool = [(n, g, self.Rh @ X) for n, g, X in tool]
         out += [(n, g, T @ X) for n, g, X in tool]

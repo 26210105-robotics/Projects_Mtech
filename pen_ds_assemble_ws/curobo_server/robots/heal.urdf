@@ -4,13 +4,13 @@
 <link name="heal_l1"><inertial><mass value="1.0"/><inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/></inertial></link>
 <joint name="joint1" type="revolute"><parent link="base"/><child link="heal_l1"/><origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0"/><axis xyz="0 0 1"/><limit lower="-3.111593" upper="3.111593" velocity="0.85" effort="100"/></joint>
 <link name="heal_l2"><inertial><mass value="1.0"/><inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/></inertial></link>
-<joint name="joint2" type="revolute"><parent link="heal_l1"/><child link="heal_l2"/><origin xyz="0.0 0.0 0.346" rpy="0.0 -1.5707963057214722 0.0"/><axis xyz="0 0 1"/><limit lower="-0.720000" upper="2.020000" velocity="0.85" effort="100"/></joint>
+<joint name="joint2" type="revolute"><parent link="heal_l1"/><child link="heal_l2"/><origin xyz="0.0 0.0 0.346" rpy="0.0 -1.5707963267948966 0.0"/><axis xyz="0 0 1"/><limit lower="-0.720000" upper="2.020000" velocity="0.85" effort="100"/></joint>
 <link name="heal_l3"><inertial><mass value="1.0"/><inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/></inertial></link>
 <joint name="joint3" type="revolute"><parent link="heal_l2"/><child link="heal_l3"/><origin xyz="0.305 0.0 0.0" rpy="3.141592653589793 0.0 3.141592653589793"/><axis xyz="0 0 1"/><limit lower="-0.970000" upper="0.970000" velocity="0.85" effort="100"/></joint>
 <link name="heal_l4"><inertial><mass value="1.0"/><inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/></inertial></link>
-<joint name="joint4" type="revolute"><parent link="heal_l3"/><child link="heal_l4"/><origin xyz="0.0 0.36813 -0.0009127" rpy="1.5707963267948966 0.0 0.0"/><axis xyz="0 0 1"/><limit lower="-3.111593" upper="3.111593" velocity="0.85" effort="100"/></joint>
+<joint name="joint4" type="revolute"><parent link="heal_l3"/><child link="heal_l4"/><origin xyz="0.0 0.36813 -0.0009127" rpy="1.5707963267948966 0.0 3.141592653589793"/><axis xyz="0 0 1"/><limit lower="-3.111593" upper="3.111593" velocity="0.85" effort="100"/></joint>
 <link name="heal_l5"><inertial><mass value="1.0"/><inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/></inertial></link>
-<joint name="joint5" type="revolute"><parent link="heal_l4"/><child link="heal_l5"/><origin xyz="0.0 0.0 0.0" rpy="-2.6179961760901276 0.0 0.0"/><axis xyz="0 0 1"/><limit lower="-3.111593" upper="3.111593" velocity="0.85" effort="100"/></joint>
+<joint name="joint5" type="revolute"><parent link="heal_l4"/><child link="heal_l5"/><origin xyz="0.0 0.0 0.0" rpy="0.5235964774996658 0.0 3.141592653589793"/><axis xyz="0 0 1"/><limit lower="-3.111593" upper="3.111593" velocity="0.85" effort="100"/></joint>
 <link name="heal_l6"><inertial><mass value="1.0"/><inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/></inertial></link>
 <joint name="joint6" type="revolute"><parent link="heal_l5"/><child link="heal_l6"/><origin xyz="0.0975 0.0 0.0" rpy="1.5707963267948968 0.5235964774996655 1.5707963267948968"/><axis xyz="0 0 1"/><limit lower="-3.111593" upper="3.111593" velocity="0.85" effort="100"/></joint>
 <link name="tool"><inertial><mass value="1.0"/><inertia ixx="0.01" iyy="0.01" izz="0.01" ixy="0" ixz="0" iyz="0"/></inertial></link>

@@ -173,6 +173,9 @@ def franka_pick(part: dict, cfg: dict, cfg_va: dict, T_world_tcp_now: np.ndarray
         if surface_z(cfg, p[0], p[1]) is None:
             raise ValueError("franka.attachment needs surface_world")
         z_tcp = surface + float(att["touch_tcp_above_surface_m"]) + float(att["tip_clearance_m"])
+        if att.get("far_raise") is not None:           # [y0, y1, m]: 0 up to y0, growing to m at y1 and beyond
+            y0, y1, up = (float(v) for v in att["far_raise"])
+            z_tcp += up * float(np.clip((p[1] - y0) / (y1 - y0), 0.0, 1.0))
     grasp = make_T(R, [p[0], p[1], z_tcp])
     goals = dict(
         hover=make_T(R, grasp[:3, 3] + Z * float(fg["hover_m"])),

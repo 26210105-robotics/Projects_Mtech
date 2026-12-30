@@ -110,6 +110,50 @@ class CameraListener(Node):
         return img, depth, self.K.copy()
 
 
+class DepthOnCall(Node):
+    """Depth of a second camera, received only while frames() waits for it: its pictures must not load the network and the
+    computer while the arms move. The thread that spins this node calls tick() between two spins."""
+
+    def __init__(self, cfg: dict, name="pen_camera2"):
+        super().__init__(name)
+        from cv_bridge import CvBridge
+        self._br, self._c = CvBridge(), cfg["camera"]
+        self._want, self._subs, self._got, self._K = threading.Event(), [], [], None
+
+    def tick(self):
+        if self._want.is_set() and not self._subs:
+            self._subs = [self.create_subscription(Image, self._c["depth_topic"], self._depth, qos_profile_sensor_data),
+                          self.create_subscription(CameraInfo, self._c["info_topic"], self._info, qos_profile_sensor_data)]
+        elif self._subs and not self._want.is_set():
+            for s in self._subs:
+                self.destroy_subscription(s)
+            self._subs = []
+
+    def _depth(self, m):
+        d = self._br.imgmsg_to_cv2(m, desired_encoding="passthrough")
+        self._got.append(d.astype(np.float32) / 1000.0 if d.dtype == np.uint16 else np.nan_to_num(d.astype(np.float32)))
+
+    def _info(self, m):
+        self._K = np.array(m.k, float).reshape(3, 3)
+
+    def frames(self, n_depth: int, timeout_s: float = 10.0):
+        """(None, median of n_depth depth pictures taken after this call, K)."""
+        self._got, self._K, t0 = [], None, time.time()
+        self._want.set()
+        try:
+            while len(self._got) < n_depth or self._K is None:
+                if time.time() - t0 > timeout_s:
+                    raise RuntimeError(f"camera: got {len(self._got)}/{n_depth} depth pictures, camera_info "
+                                       f"{'yes' if self._K is not None else 'no'}")
+                time.sleep(0.02)
+        finally:
+            self._want.clear()
+        a = np.stack(self._got[-n_depth:])
+        a[a == 0] = np.nan
+        with np.errstate(all="ignore"):
+            return None, np.nan_to_num(np.nanmedian(a, axis=0)).astype(np.float32), self._K.copy()
+
+
 def lookup_camlink_to_optical(node: Node, cfg: dict, timeout_s: float = 5.0) -> np.ndarray:
     """camera_link -> colour optical frame from the RealSense driver's TF (internal to the camera tree)."""
     import tf2_ros

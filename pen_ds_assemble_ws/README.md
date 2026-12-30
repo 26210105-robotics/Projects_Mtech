@@ -40,6 +40,44 @@ cd ~/Saikrishna/pen_ds_assemble_ws && source /opt/ros/humble/setup.bash && sourc
 
 Settings: `fast.sync`, `fast.turns`, `fast.ds.*`, `fast.resist_lag_m` in `config/pick_assemble.yaml`.
 
+## Pause for something new in the work area
+
+`fast --watch` (speed 0.3 at most): the overhead depth camera is compared with the empty scene from before the start. Something new
+that is not an arm = both arms slow down along their paths and stand still, also during the push. When it is not seen any more for 3 s
+the program asks: **look first**, then Enter = go on. No pictures or no joint angles = pause; the watcher ends = both arms stop.
+`pick_assemble watch` tries it without moving.
+
+**Not a safety device.** Up to about 1.5 s pass until the arms stand still (the pen's tip travels up to about 20 cm). Not seen: black or
+shiny things without depth, anything closer than 8 cm to an arm (4 cm to hands, pen and cap) or hidden below it, lower than 8 cm, or there
+before the start. **When both arms meet, they hide most of the space around the pen from the camera.** The path never turns away from
+an obstacle: only cuRobo does that, for boxes in the config. Tested with simulated arms and pictures (`test/test_watch.py`).
+Settings: `watch` in the config; the arm shapes come from `curobo_server/make_robots.py`.
+
+## Obstacles seen by the camera
+
+Before every `fast` run the overhead camera looks for things standing in the work area (`obstacles.py`) and gives them to the checks
+and to cuRobo as boxes, for that run only; nothing is typed in. The terminal lists them, `obstacles.png` in the detection's folder shows
+them (red: top, yellow: on the table). A blocked way goes around with cuRobo, the drop is moved or turned (`fast.drop_ways`); where
+nothing works the run is refused before anything moves.
+
+Not seen: lower than 0.43 m (13 cm above the table), black or shiny things without depth, hidden below or within 5 cm of an arm. Something
+that hides a part of a tray from the camera can also hide its pens. After the start nothing is looked for again: see `--watch`.
+
+## Two cameras, one look before every pick (`--look`)
+
+```bash
+python3 tools/tune_cam2.py            # once, and again whenever cam2 was moved: fits its pose to both arms and to cam1. Moves nothing
+python3 tools/tune_cam2.py --add      # with the arms in another pose: more exact
+ros2 run pen_ds_assemble pick_assemble look                                  # what both cameras take for an obstacle now
+ros2 run pen_ds_assemble pick_assemble fast --cycles 7 --look --stop-before 4
+```
+
+After every drop Franka goes 10 cm back, both arms stand still with empty hands, both cameras look once (`look_NN.png` in the
+detection's folder), and the next assembly is planned with what stands there (`obstacles.Scene`, `cam2.py`). `--stop-before N` waits for Enter
+before assembly N, to place something. Needs the cuRobo server from the start. **Not seen:** what is placed while the arms move, until the
+next look; things lower than 0.43 m; black or shiny things. No picture of either camera: both arms stop. This is not a safety
+device. Tested with simulated arms and pictures only (`test/test_look.py`).
+
 ## Push records
 
 Every push of a `fast` run is saved in `data/pushes/`:
